@@ -3922,6 +3922,31 @@ function proMeter(points, average) {
     el('div', { className: 'track' }, el('div', { className: 'fill', style: `height:${(level.index + frac) * 44}px` })), ...rows);
 }
 
+// Streak freezes can be bought with pro points. Spending does not lower your level: the level comes from points earned
+const FREEZE_PRICE = 500, MAX_FREEZES = 2;
+function shopCard(games) {
+  const name = roster.find(r => r.id === me.player)?.name || roster[0]?.name;
+  const total = name ? proPoints(games).get(name)?.total || 0 : 0;
+  const balance = Math.max(0, total - (streak.spent || 0));
+  const full = streak.freezes >= MAX_FREEZES, poor = balance < FREEZE_PRICE;
+  const buy = el('button', { textContent: `Buy a streak freeze · ${FREEZE_PRICE} points`, disabled: full || poor,
+    onclick: () => {
+      checkStreak();
+      if (streak.freezes >= MAX_FREEZES || balance < FREEZE_PRICE) return;
+      streak.freezes++;
+      streak.spent = (streak.spent || 0) + FREEZE_PRICE;
+      popUp('❄️ Streak freeze bought', `${streak.freezes} of ${MAX_FREEZES} freezes held`);
+      save();
+      update();
+    } });
+  return el('div', { className: 'card' },
+    el('h2', { textContent: 'Shop' }),
+    el('p', { textContent: `❄️ Streak freezes held: ${streak.freezes || 0} of ${MAX_FREEZES}` }),
+    el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `${name} can spend ${balance.toLocaleString()} points.` : ''}` }),
+    buy,
+    el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${(FREEZE_PRICE - balance).toLocaleString()} more points.` : 'Spending points does not lower your level.' }));
+}
+
 function proCard(games) {
   const all = proPoints(games);
   const rows = [...all].filter(([name]) => shown(name)).sort((a, b) => b[1].total - a[1].total);
@@ -3983,7 +4008,7 @@ function renderBadgeTab() {
   const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
   const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
   filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'earned', 'locked'][i] === badgeFilter)));
-  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), el('div', { className: 'card' },
+  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), shopCard(game ? [...past, game] : past), el('div', { className: 'card' },
     el('h2', { textContent: "Today's challenge" }),
     el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
     el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),

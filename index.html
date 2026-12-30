@@ -3614,17 +3614,23 @@ const DAILY = [
   ['Hit 5 trebles', 5, d => d.mult === 3],
   ['Hit the bullseye', 1, d => d.number === 50],
   ['Throw 30 darts', 30, () => true],
-  ['Score 100 or more in one turn', 1, null, 'turn'],
-  ['Win a game', 1, null, 'win']];
+  ['Score 100 or more in one turn', 1, null, 'turn', 100],
+  ['Win a game', 1, null, 'win'],
+  ['Score 60 or more in one turn', 1, null, 'turn', 60],
+  ['Hit 10 trebles', 10, d => d.mult === 3],
+  ['Hit a double 16', 1, d => d.number === 16 && d.mult === 2],
+  ['Hit the 20 five times', 5, d => d.number === 20],
+  ['Finish a game', 1, null, 'play']];
 function dailyToday(games) {
-  const [title, target, test, kind] = DAILY[dayNumber() % DAILY.length];
+  const [title, target, test, kind, limit] = DAILY[dayNumber() % DAILY.length];
   const midnight = new Date().setHours(0, 0, 0, 0);
   let count = 0;
   for (const g of games.filter(g => (g.date || 0) >= midnight)) {
     g.players.forEach((p, i) => {
       if (p.cpu) return;
       if (kind === 'win') { if (g.winner === i) count++; return; }
-      if (kind === 'turn') { if (isX01(g)) count += turnsOf(g, i).filter(t => t && !t.bust && t.scored >= 100).length; return; }
+      if (kind === 'play') { if (g.winner !== null) count++; return; }
+      if (kind === 'turn') { if (isX01(g)) count += turnsOf(g, i).filter(t => t && !t.bust && t.scored >= limit).length; return; }
       count += (g.log || []).filter(d => d.p === i && test(d)).length;
     });
   }

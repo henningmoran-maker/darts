@@ -134,6 +134,8 @@
   #badgeTab .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
   #badgeTab .tile { text-align:center; font-size:13px; }
   #badgeTab .pic { width:100%; aspect-ratio:300/250; background:var(--badges, url(badges.webp)) no-repeat; transition:filter .2s, opacity .2s; }
+  #badgeTab .pic.art { background:none; }
+  #badgeTab .pic svg { display:block; width:100%; height:100%; }
   #badgeTab .tile.locked .pic { filter:grayscale(1) brightness(.6); opacity:.5; }
   #badgeTab .tile strong { display:block; margin-top:2px; }
   #badgeTab .tile .who { color:var(--gold); font-weight:700; }
@@ -3714,13 +3716,24 @@ function clearedBadgeSheet() {
   });
 }
 
+// Drawn to match the picture badges: black disc, gold ring, flame, banner
+function streakArt(n) {
+  const size = 30;
+  return `<svg viewBox="0 0 300 250" aria-hidden="true">
+    <circle cx="150" cy="115" r="108" fill="#d9a521"/><circle cx="150" cy="115" r="98" fill="#121212"/>
+    <g transform="translate(150 98) scale(1.45) translate(-32 -40)"><path fill="#ff6a1a" d="M34 2c3 15 24 24 24 48 0 17-12 28-26 28S6 67 6 51c0-11 6-19 12-25 0 7 3 11 7 12C22 24 28 12 34 2z"/><path fill="#ffc93c" d="M33 34c2 10 15 15 15 28 0 9-7 15-16 15s-15-6-15-15c0-8 5-12 8-17 1 5 3 7 5 7-2-7 0-13 3-18z"/></g>
+    <path d="M30 170h240l-14 38 14 34H30l14-34z" fill="#d9a521"/><path d="M42 176h216l-10 32 10 28H42l10-28z" fill="#111"/>
+    <text x="150" y="222" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="${size}" textLength="${n > 99 ? 196 : 180}" lengthAdjust="spacingAndGlyphs" fill="#fff">${n} DAY STREAK</text>
+    <text x="150" y="246" text-anchor="middle" font-size="14" fill="#d9a521">★</text></svg>`;
+}
+
 function renderBadgeTab() {
   clearedBadgeSheet().then(url => { if (url) $('badgeTab').style.setProperty('--badges', `url(${url})`); });
   const players = badgesByPlayer(game ? [...past, game] : past, shown);
   const days = Math.max(streak.best || 0, streak.count);
   const certs = certificatesEarned(game ? [...past, game] : past);
-  const tile = (title, text, who, style) => el('div', { className: 'tile' + (who.length ? '' : ' locked') },
-    ...(style ? [el('div', { className: 'pic', style })] : []),
+  const tile = (title, text, who, style, art) => el('div', { className: 'tile' + (who.length ? '' : ' locked') },
+    ...(style ? [el('div', { className: 'pic', style })] : art ? [el('div', { className: 'pic art', innerHTML: art })] : []),
     el('strong', { textContent: title }),
     el('span', { className: 'muted', textContent: text }),
     ...(who.length ? [el('div', { className: 'who', textContent: who.join(', ') })] : []));
@@ -3730,7 +3743,7 @@ function renderBadgeTab() {
     const who = [...players].filter(([, list]) => list.some(b => b[0] === title && b[1])).map(([name]) => name);
     return tile(title, text, who, style);
   });
-  const streaks = STREAK_BADGES.map(n => tile(`${n} day streak`, `Finish a full game on ${n} days in a row.`, days >= n ? ['Earned'] : []));
+  const streaks = STREAK_BADGES.map(n => tile(`${n} day streak`, `Finish a full game on ${n} days in a row.` + (days >= n ? '' : ` ${days} of ${n} so far.`), days >= n ? ['Earned'] : [], '', streakArt(n)));
   const done = tiles.filter(t => !t.classList.contains('locked')).length + streaks.filter(t => !t.classList.contains('locked')).length;
   $('badgeTab').replaceChildren(el('div', { className: 'card' },
     el('h2', { textContent: 'Badges' }),

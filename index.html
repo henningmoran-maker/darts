@@ -3944,9 +3944,10 @@ function shopCard(games) {
   return el('div', { className: 'card' },
     el('h2', { textContent: 'Shop' }),
     el('p', { textContent: `❄️ Streak freezes held: ${streak.freezes || 0} of ${MAX_FREEZES}` }),
-    el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `${name} has ${balance.toLocaleString()} points and may spend a fifth of them: ${allowed.toLocaleString()}.` : ''}` }),
+    el('p', { textContent: name ? `Points for use: ${allowed.toLocaleString()}` : '' }),
+    el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `Points for use is a fifth of the points you have (${balance.toLocaleString()}).` : ''}` }),
     buy,
-    el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${(FREEZE_PRICE * SPEND_SHARE).toLocaleString()} points to afford one, and you have ${balance.toLocaleString()}.` : 'Spending lowers your points but not your level.' }));
+    el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${FREEZE_PRICE.toLocaleString()} points for use, which is ${(FREEZE_PRICE * SPEND_SHARE).toLocaleString()} points. You have ${balance.toLocaleString()}.` : 'Spending lowers your points but not your level.' }));
 }
 
 function proCard(games) {

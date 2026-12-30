@@ -3830,7 +3830,7 @@ const LEVELS = [[0, 'Newcomer', 0], [1000, 'Rookie', 0], [3000, 'Amateur', 25], 
 const POINT_RULES = [
   ['games', 'Points scored in games', 'points scored ÷ 10 × 2, every game'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
   ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
-  ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each'], ['friends', 'Friends', '100 for each friend you have, 400 at most']];
+  ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each'], ['penalties', 'Penalties', 'in a 301/501/701 game: 5+ misses or 3+ busts = -10, then -5 for each extra one'], ['friends', 'Friends', '100 for each friend you have, 400 at most']];
 
 function levelOf(points, average = 0) {
   let i = 0;
@@ -3863,6 +3863,9 @@ function proPoints(games) {
         else if (t.scored >= 100) add(p.name, 'turns', 5);
       }
       const mine = totals([[g, i]]);
+      // penalties: 5 or more misses, or 3 or more busts, in one game: -10, and -5 for each one after that
+      if (mine.misses >= 5) add(p.name, 'penalties', -10 - 5 * (mine.misses - 5));
+      if (mine.busts >= 3) add(p.name, 'penalties', -10 - 5 * (mine.busts - 3));
       const sum = overall.get(p.name) || { scored: 0, darts: 0 };
       overall.set(p.name, sum);
       sum.scored += mine.scored; sum.darts += mine.darts;
@@ -3884,6 +3887,7 @@ function proPoints(games) {
     add(mine, 'friends', Math.min(400, 100 * friends.length));
     add(mine, 'challenges', 30 * Object.keys(earned).filter(k => k.startsWith('daily|')).length);
   }
+  for (const p of out.values()) p.total = Math.max(0, p.total);   // never below zero
   return out;
 }
 

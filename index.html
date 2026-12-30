@@ -3970,7 +3970,8 @@ function proCard(games) {
     }),
     ...(rows.length ? [] : [el('p', { className: 'muted', textContent: 'Finish a game to start earning points.' })]),
     el('details', {}, el('summary', { textContent: 'How to earn points' }),
-      el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` })))));
+      el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` })))),
+    el('p', { className: 'muted', style: 'font-size:12px;margin-top:10px', textContent: 'Disclaimer: This is just an estimate and does not actually give you special status.' }));
 }
 
 let badgeFilter = 'all';

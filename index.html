@@ -309,6 +309,8 @@
       <button data-mode="halve">Halve It</button>
       <button data-mode="knockout">Knockout (you and 5 friends or more)</button>
       <button data-mode="quick">Quick game</button>
+      <button data-mode="data">Add data (type in what you throw)</button>
+      <button data-mode="autotest">Test the autocounter</button>
       <button data-mode="computer">Beat the computer</button>
       <button data-mode="target">Target game</button>
     </div>
@@ -430,6 +432,7 @@
           <p class="muted" id="linkStatus" role="status" hidden></p>
           <div id="linkQr" hidden></div>
         </div>
+        <details id="camReport"><summary>Report a camera problem</summary><div id="camReportBox"></div></details>
         <button id="recalBtn">Find the board again</button>
         <button id="handBtn" hidden>Line it up by hand</button>
       </div>
@@ -446,6 +449,8 @@
         <button id="undoBtn">Undo</button>
       </div>
     </div>
+    <div class="card" id="dataBox" hidden></div>
+    <div class="card" id="testBox" hidden></div>
     <div class="row">
       <button id="rematchBtn" style="flex:1">Play again</button>
       <button id="quitBtn" style="flex:1">Back to players</button>
@@ -526,7 +531,9 @@ const MODES = {
   bobs: ['Bob\'s 27', 'Doubles practice. Everyone starts on 27. Aim at double 1, then double 2, up to double 20, three darts each. Every hit adds the double; miss with all three and it is taken away. The most points wins. Tap the number for a hit, or Missed.'],
   halve: ['Halve It', 'Everyone starts on 40. Each round has a target: 20, 19, any double, 18, 17, any treble, 16, 15, then the Bull. Hits are added to your score; miss with all three darts and your score is halved. The most points wins.'],
   knockout: ['Knockout', 'For 6 players or more. Everyone throws three darts each round and the lowest score goes out. A tie for lowest means nobody goes. The last one in wins.'],
-  quick: ['Quick game', 'Score as much as you can and beat your personal best.']
+  quick: ['Quick game', 'Score as much as you can and beat your personal best.'],
+  data: ['Add data', 'Throw your darts and type in what you hit, for as many darts as you like. Press "Stop and save" when you are done. Everything goes into your statistics.'],
+  autotest: ['Test the autocounter', 'Point the camera at your board and throw. The app shows what it counted for every dart. Nothing is saved to your statistics. If it gets one wrong, report it.']
 };
 const CRICKET = [20, 19, 18, 17, 16, 15, 25];
 const ROUNDS = 8;
@@ -562,7 +569,7 @@ const halveTarget = player => HALVE[halveRound(player) - 1];
 const halveName = target => ({ D: 'any double', T: 'any treble', 25: 'the Bull' })[target] || String(target);
 const shanghaiRound = player => Math.min(7, (player.turns || 0) + 1);
 
-function throwOther(number, mult) {
+function throwOther(number, mult, fromCamera = false) {
   const player = game.players[game.current];
   const mode = modeOf(game);
 
@@ -596,6 +603,12 @@ function throwOther(number, mult) {
     (game.log ||= []).push({ p: game.current, number, mult });
     player.score += number * mult;
     if (mode === 'quick' && game.players.length === 1 && game.darts.length === 3 && player.turns + 1 >= game.rounds) game.winner = game.current;
+  } else if (mode === 'data') {
+    (game.log ||= []).push({ p: game.current, number, mult });
+    player.score += number * mult;
+  } else if (mode === 'autotest') {
+    // only written down for the test list: no score, no statistics
+    (game.tests ||= []).push({ number, mult, by: fromCamera ? 'camera' : 'hand' });
   } else if (mode === 'shanghai') {
     const round = shanghaiRound(player);
     (game.log ||= []).push({ p: game.current, number, mult });
@@ -836,6 +849,7 @@ function startGame() {
   if (mode === 'knockout' && order.length < KNOCKOUT_PLAYERS) { alert(`Knockout needs ${KNOCKOUT_PLAYERS} players or more: you and at least 5 friends. Tick them, or invite them.`); return; }
   if (voice) window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '));
   newGame(order.map(id => ({ name: nameOf(id) })), mode);
+  if (mode === 'autotest' && game && !cam.stream) startCamera();   // the whole point of this one
 }
 
 /* ---------- Computer opponent ---------- */
@@ -1035,7 +1049,7 @@ function throwDart(number, mult, fromCamera = false) {
   }
   game.message = '';
   multiplier = 1;
-  if (!isX01(game)) { throwOther(number, mult); gameDone(); cameraAfterDart(fromCamera); update(); say(game.message); return; }
+  if (!isX01(game)) { throwOther(number, mult, fromCamera); gameDone(); cameraAfterDart(fromCamera); update(); say(game.message); return; }
 
   const left = player.score - points;
   (game.log ||= []).push({
@@ -1070,7 +1084,7 @@ function showFlame() {
 }
 
 function gameDone() {
-  if (game.winner === null || !game.players.some(countsForStreak)) return;
+  if (game.winner === null || modeOf(game) === 'data' || !game.players.some(countsForStreak)) return;   // typed-in data does not count for the streak
   const grew = extendStreak();
   earnFreeze('game', "today's first game");
   if (grew) showFlame();
@@ -1183,9 +1197,105 @@ function renderGame() {
   $('undoBtn').disabled = !history.length;
   renderAdvice();
   renderResults();
+  renderExtras();
 }
 
 // When someone wins, the results replace the scoreboard and throwing buttons
+/* ---------- Add data, and the autocounter test ---------- */
+const REPORT_PAGE = 'https://github.com/moranlutz-png/darts/issues/new';
+const dartName = d => d.number === 0 ? 'Miss' : d.number === 50 ? 'Bull' : (d.mult === 3 ? 'T' : d.mult === 2 ? 'D' : '') + d.number;
+
+// Writes a problem down on this device and opens it as a ready-made GitHub issue (the person only has to press Submit)
+function sendReport(kind, text, lines = []) {
+  const device = `${navigator.userAgent} | screen ${screen.width}x${screen.height} | ${location.href}`;
+  const body = [text || '(no description)', '', '---', 'Kind: ' + kind, ...lines, 'Device: ' + device].join('\n');
+  try {
+    const old = JSON.parse(localStorage.getItem('darts501reports') || '[]');
+    old.push({ at: Date.now(), kind, text, lines });
+    localStorage.setItem('darts501reports', JSON.stringify(old.slice(-50)));
+  } catch {}
+  const title = `${kind}: ${(text || 'problem').slice(0, 60)}`;
+  window.open(`${REPORT_PAGE}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body.slice(0, 6000))}`, '_blank', 'noopener');
+}
+
+// What the camera knows right now, for a report
+function cameraFacts() {
+  return [`Camera position: ${$('camWhere').value}, turn: ${cam.angle || 0}`,
+    `Board found: ${cam.matrix ? 'yes' : 'no'}`, `Camera status: ${$('camStatus').textContent}`,
+    `Video: ${$('video').videoWidth || 0}x${$('video').videoHeight || 0}`,
+    ...((game?.tests || []).map((t, i) => `Dart ${i + 1}: counted ${dartName(t)} (${t.by})`))];
+}
+
+// A box to describe a problem. Made once, so what is typed stays while darts are counted
+function reportForm(kind) {
+  const text = el('textarea', { rows: 3, placeholder: 'What went wrong? For example: the dart landed in treble 20 but it counted 5.', style: 'width:100%' });
+  const send = el('button', { textContent: 'Report this problem' });
+  send.onclick = () => sendReport(kind, text.value.trim(), cameraFacts());
+  const form = el('div', {}, text, send,
+    el('p', { className: 'muted', textContent: 'This opens a page on GitHub with your report filled in. Press "Submit new issue" there to send it. Reports there can be seen by anyone, so leave out personal details.' }));
+  form.text = text;
+  return form;
+}
+let testUI, camReportUI;
+
+function renderExtras() {
+  const playing = modeOf(game), live = game.winner === null;
+  // Add data: how much so far, and the button to stop
+  $('dataBox').hidden = !(playing === 'data' && live);
+  if (playing === 'data' && live) {
+    const log = game.log || [], points = log.reduce((sum, d) => sum + d.number * d.mult, 0);
+    const stop = el('button', { className: 'primary', textContent: 'Stop and save my data' });
+    stop.onclick = () => {
+      if (!log.length) { $('quitBtn').click(); return; }
+      game.winner = game.current;
+      game.message = 'Data saved.';
+      history = [];
+      update();
+    };
+    $('dataBox').replaceChildren(
+      el('h2', { textContent: 'Your data so far' }),
+      el('p', { textContent: log.length ? `${log.length} darts, ${points} points, ${(points / log.length * 3).toFixed(1)} per 3 darts.` : 'No darts yet. Tap what each dart hit.' }),
+      el('p', { className: 'muted', textContent: 'Stop whenever you like. Everything you add goes into your statistics.' }), stop);
+  }
+  // Test the autocounter: what it counted, and a way to report a problem
+  $('testBox').hidden = playing !== 'autotest';
+  if (playing === 'autotest') {
+    testUI ||= { list: el('div'), form: reportForm('Autocounter problem') };
+    const tests = game.tests || [];
+    testUI.list.replaceChildren(...(tests.length ? tests.map((t, i) => el('div', { className: 'row item' },
+      el('span', { textContent: `Dart ${i + 1}: ${dartName(t)} (${t.by === 'camera' ? 'counted by the camera' : 'typed in'})` }),
+      el('button', { textContent: 'Wrong', onclick: () => { testUI.form.text.value = `Dart ${i + 1}: the camera counted ${dartName(t)} but the dart was in: `; testUI.form.text.focus(); } })))
+      : [el('p', { className: 'muted', textContent: 'Nothing counted yet. Turn the camera on, find the board and throw a dart.' })]));
+    $('testBox').replaceChildren(el('h2', { textContent: 'Autocounter test' }),
+      el('p', { className: 'muted', textContent: 'Nothing here is saved to your statistics. Press "Wrong" next to a dart it got wrong, say where it really landed, and send the report.' }),
+      testUI.list, testUI.form);
+  }
+  if (!camReportUI) { camReportUI = reportForm('Camera problem'); $('camReportBox').append(camReportUI); }
+}
+
+// Everything typed in with "Add data", and the darts of finished games
+function dataTable(games) {
+  const rows = new Map();
+  for (const g of games.filter(g => modeOf(g) === 'data' && g.winner !== null)) {
+    g.players.forEach((p, i) => {
+      if (!shown(p.name)) return;
+      const darts = (g.log || []).filter(d => d.p === i);
+      if (!darts.length) return;
+      const r = rows.get(p.name) || { sessions: 0, darts: 0, points: 0, doubles: 0, trebles: 0, misses: 0, best: 0 };
+      rows.set(p.name, r);
+      const points = darts.reduce((sum, d) => sum + d.number * d.mult, 0);
+      r.sessions++; r.darts += darts.length; r.points += points;
+      r.doubles += darts.filter(d => d.mult === 2 || d.number === 50).length;
+      r.trebles += darts.filter(d => d.mult === 3).length;
+      r.misses += darts.filter(d => d.number === 0).length;
+      if (darts.length >= 3) r.best = Math.max(r.best, points / darts.length * 3);
+    });
+  }
+  if (!rows.size) return [];
+  return [table('Added data', ['Player', 'Sessions', 'Darts', '3-dart avg', 'Best session avg', 'Doubles', 'Trebles', 'Misses'],
+    [...rows].map(([name, r]) => [name, r.sessions, r.darts, (r.points / r.darts * 3).toFixed(1), r.best ? r.best.toFixed(1) : '–', r.doubles, r.trebles, r.misses]))];
+}
+
 function renderResults() {
   const over = game.winner !== null;
   $('rematchBtn').textContent = over && game.match && !matchWinner(game) ? 'Next leg' : 'Play again';
@@ -1207,9 +1317,9 @@ function renderResults() {
   const undo = el('button', { textContent: 'Undo last dart' });
   undo.onclick = $('undoBtn').onclick;
   $('results').replaceChildren(
-    el('h2', { textContent: !solo ? `${winner.name} wins!`
+    el('h2', { textContent: playing === 'data' ? 'Data saved' : !solo ? `${winner.name} wins!`
       : beatBest(game) ? 'New personal best!' : `${winner.name}: ${winner.score} points` }),
-    el('p', { textContent: solo ? bestVerdict()
+    el('p', { textContent: playing === 'data' ? `${(game.log || []).length} darts were added to your statistics.` : solo ? bestVerdict()
       : `${MODES[playing][0]}: ${winner.name} ${playing === 'knockout' ? 'was the last one in' : isX01(game) ? `scored all ${start} points` : `finished with ${summary(winner)}`}.` }),
     ...ranked.map(p => el('div', { className: 'row item' },
       el('strong', { className: 'name', textContent: p.name }),
@@ -1841,7 +1951,7 @@ $('rematchBtn').onclick = () => {
   else newGame(previous.players.map(p => ({ name: p.name })), previous.mode || '501');
 };
 $('quitBtn').onclick = () => {
-  if (game.winner === null && !confirm('End this game? Current scores will be lost.')) return;
+  if (game.winner === null && modeOf(game) !== 'autotest' && !confirm('End this game? Current scores will be lost.')) return;
   archive();
   game = null;
   history = [];
@@ -3460,7 +3570,7 @@ function lineGraph(name, points) {
 function scoresByName(games) {
   const byName = new Map();   // player name -> points per 3 darts in each game
   for (const g of games) {
-    if (!isX01(g) && modeOf(g) !== 'high' && modeOf(g) !== 'quick') continue;   // Cricket and Clock are not about points
+    if (!isX01(g) && !['high', 'quick', 'data'].includes(modeOf(g))) continue;   // Cricket and Clock are not about points
     g.players.forEach((p, i) => {
       if (p.cpu) return;
       const darts = (g.log || []).filter(d => d.p === i);
@@ -3598,7 +3708,7 @@ function badgesByPlayer(games, wanted) {
       if (p.cpu || !wanted(p.name)) return;
       const s = players.get(p.name) || { games: 0, wins: 0, run: 0, row: 0, best: 0, won: {} };
       players.set(p.name, s);
-      const done = g.winner !== null, won = done && g.winner === i;
+      const done = g.winner !== null, won = done && g.winner === i && modeOf(g) !== 'data';
       if (done) { s.games++; s.run = won ? s.run + 1 : 0; s.row = Math.max(s.row, s.run); }
       if (won) { s.wins++; s.won[modeOf(g)] = true; if (g.online) s.online = true; }
       const mine = (g.log || []).filter(d => d.p === i);
@@ -3672,7 +3782,7 @@ function dailyToday(games) {
   const [title, target, test, kind, limit] = DAILY[dayNumber() % DAILY.length];
   const midnight = new Date().setHours(0, 0, 0, 0);
   let count = 0;
-  for (const g of games.filter(g => (g.date || 0) >= midnight)) {
+  for (const g of games.filter(g => (g.date || 0) >= midnight && modeOf(g) !== 'data')) {
     g.players.forEach((p, i) => {
       if (p.cpu) return;
       if (kind === 'win') { if (g.winner === i) count++; return; }
@@ -3743,7 +3853,7 @@ function certificatesEarned(games) {
   for (const g of [...games].filter(g => g.winner !== null).sort((a, b) => (a.date || 0) - (b.date || 0))) {
     g.players.forEach((p, i) => {
       if (p.cpu || (g.online && roster.some(r => r.online && r.name === p.name))) return;
-      const date = g.date || Date.now(), won = g.winner === i;
+      const date = g.date || Date.now(), won = g.winner === i && modeOf(g) !== 'data';
       const s = slam.get(p.name) || { won: {}, max: false };
       slam.set(p.name, s);
       if (won) s.won[modeOf(g)] = true;
@@ -3876,7 +3986,7 @@ const POINT_RULES = [
   ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
   ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each'], ['penalties', 'Penalties', 'in every game except the practice ones (Bob\'s 27, Quick game): 5+ misses, or 3+ busts, in a game = -10, then -5 for each extra one. Breaking a daily streak: -150'], ['friends', 'Friends', '100 for each friend you have, 400 at most']];
 
-const PRACTICE_MODES = ['bobs', 'quick'];   // no penalties here
+const PRACTICE_MODES = ['bobs', 'quick', 'data'];   // no penalties here
 
 function levelOf(points, average = 0) {
   let i = 0;
@@ -3900,7 +4010,7 @@ function proPoints(games) {
       // points scored in the game, divided by 10, times 2
       const scored = isX01(g) ? totals([[g, i]]).scored : (g.log || []).filter(d => d.p === i).reduce((sum, d) => sum + d.number * d.mult, 0);
       add(p.name, 'games', Math.round(scored / 10 * 2));
-      if (g.winner === i) add(p.name, 'wins', 15);
+      if (g.winner === i && modeOf(g) !== 'data') add(p.name, 'wins', 15);
       // penalties in every mode except the practice ones: 5 or more misses (or 3 or more busts) in a game = -10, then -5 for each extra
       if (!PRACTICE_MODES.includes(modeOf(g))) {
         const misses = (g.log || []).filter(d => d.p === i && d.number === 0).length;
@@ -4085,7 +4195,7 @@ function gameHistory(games) {
     const x01 = isX01(g);
     const players = g.players.map((p, i) => {
       const avg = x01 ? totals([[g, i]]).average : null;
-      return `${g.winner === i ? '🏆 ' : ''}${p.name}${avg && avg !== '–' ? ` (avg ${avg})` : ''}`;
+      return `${g.winner === i && modeOf(g) !== 'data' ? '🏆 ' : ''}${p.name}${avg && avg !== '–' ? ` (avg ${avg})` : ''}`;
     }).join(' vs ');
     return [g.date ? new Date(g.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', MODES[modeOf(g)]?.[0] || modeOf(g), players];
   });
@@ -4117,7 +4227,7 @@ function records(games) {
       if (p.cpu || !shown(p.name)) return;
       const r = best.get(p.name) || {};
       best.set(p.name, r);
-      run.set(p.name, g.winner === i ? (run.get(p.name) || 0) + 1 : 0);
+      if (modeOf(g) !== 'data') run.set(p.name, g.winner === i ? (run.get(p.name) || 0) + 1 : 0);
       keep(r, 'run', run.get(p.name));
       r.thrown = (r.thrown || 0) + (g.log || []).filter(d => d.p === i).length;
       if (modeOf(g) === 'bobs' && g.winner !== null) keep(r, 'bobs', p.score);
@@ -4173,7 +4283,7 @@ function renderStats() {
     return [name, ...[100, 140, 180].map(n => scores.filter(x => x >= n).length)];
   });
   if (big.length) parts.push(table('Big turns (301 / 501 / 701)', ['Player', '100+', '140+', '180'], big));
-  parts.push(...boards(everyGame), ...records(everyGame), ...gameHistory(everyGame), ...badges(everyGame));
+  parts.push(...boards(everyGame), ...dataTable(everyGame), ...records(everyGame), ...gameHistory(everyGame), ...badges(everyGame));
 
   // Head-to-head: games two people both played, and who finished ahead as the winner
   const duels = new Map();
@@ -4219,7 +4329,7 @@ function renderStats() {
       g.players.forEach((p, i) => {
         const key = `${p.name}|${modeOf(g)}`, row = wins.get(key) || [p.name, MODES[modeOf(g)][0], 0, 0];
         row[2]++;
-        if (modeOf(g) === 'quick' && g.players.length === 1 ? beatBest(g) : g.winner === i) row[3]++;
+        if (modeOf(g) === 'quick' && g.players.length === 1 ? beatBest(g) : g.winner === i && modeOf(g) !== 'data') row[3]++;
         wins.set(key, row);
       });
     }

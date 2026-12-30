@@ -432,7 +432,6 @@
           <p class="muted" id="linkStatus" role="status" hidden></p>
           <div id="linkQr" hidden></div>
         </div>
-        <details id="camReport"><summary>Report a camera problem</summary><div id="camReportBox"></div></details>
         <button id="recalBtn">Find the board again</button>
         <button id="handBtn" hidden>Line it up by hand</button>
       </div>
@@ -533,7 +532,7 @@ const MODES = {
   knockout: ['Knockout', 'For 6 players or more. Everyone throws three darts each round and the lowest score goes out. A tie for lowest means nobody goes. The last one in wins.'],
   quick: ['Quick game', 'Score as much as you can and beat your personal best.'],
   data: ['Add data', 'Throw your darts and type in what you hit, for as many darts as you like. Press "Stop and save" when you are done. Everything goes into your statistics.'],
-  autotest: ['Test the autocounter', 'Point the camera at your board and throw. The app shows what it counted for every dart. Nothing is saved to your statistics. If it gets one wrong, report it.']
+  autotest: ['Test the autocounter', 'Point the camera at your board and throw. The app shows what it counted for every dart. Nothing is saved to your statistics.']
 };
 const CRICKET = [20, 19, 18, 17, 16, 15, 25];
 const ROUNDS = 8;
@@ -1202,41 +1201,7 @@ function renderGame() {
 
 // When someone wins, the results replace the scoreboard and throwing buttons
 /* ---------- Add data, and the autocounter test ---------- */
-const REPORT_PAGE = 'https://github.com/moranlutz-png/darts/issues/new';
 const dartName = d => d.number === 0 ? 'Miss' : d.number === 50 ? 'Bull' : (d.mult === 3 ? 'T' : d.mult === 2 ? 'D' : '') + d.number;
-
-// Writes a problem down on this device and opens it as a ready-made GitHub issue (the person only has to press Submit)
-function sendReport(kind, text, lines = []) {
-  const device = `${navigator.userAgent} | screen ${screen.width}x${screen.height} | ${location.href}`;
-  const body = [text || '(no description)', '', '---', 'Kind: ' + kind, ...lines, 'Device: ' + device].join('\n');
-  try {
-    const old = JSON.parse(localStorage.getItem('darts501reports') || '[]');
-    old.push({ at: Date.now(), kind, text, lines });
-    localStorage.setItem('darts501reports', JSON.stringify(old.slice(-50)));
-  } catch {}
-  const title = `${kind}: ${(text || 'problem').slice(0, 60)}`;
-  window.open(`${REPORT_PAGE}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body.slice(0, 6000))}`, '_blank', 'noopener');
-}
-
-// What the camera knows right now, for a report
-function cameraFacts() {
-  return [`Camera position: ${$('camWhere').value}, turn: ${cam.angle || 0}`,
-    `Board found: ${cam.matrix ? 'yes' : 'no'}`, `Camera status: ${$('camStatus').textContent}`,
-    `Video: ${$('video').videoWidth || 0}x${$('video').videoHeight || 0}`,
-    ...((game?.tests || []).map((t, i) => `Dart ${i + 1}: counted ${dartName(t)} (${t.by})`))];
-}
-
-// A box to describe a problem. Made once, so what is typed stays while darts are counted
-function reportForm(kind) {
-  const text = el('textarea', { rows: 3, placeholder: 'What went wrong? For example: the dart landed in treble 20 but it counted 5.', style: 'width:100%' });
-  const send = el('button', { textContent: 'Report this problem' });
-  send.onclick = () => sendReport(kind, text.value.trim(), cameraFacts());
-  const form = el('div', {}, text, send,
-    el('p', { className: 'muted', textContent: 'This opens a page on GitHub with your report filled in. Press "Submit new issue" there to send it. Reports there can be seen by anyone, so leave out personal details.' }));
-  form.text = text;
-  return form;
-}
-let testUI, camReportUI;
 
 function renderExtras() {
   const playing = modeOf(game), live = game.winner === null;
@@ -1257,23 +1222,65 @@ function renderExtras() {
       el('p', { textContent: log.length ? `${log.length} darts, ${points} points, ${(points / log.length * 3).toFixed(1)} per 3 darts.` : 'No darts yet. Tap what each dart hit.' }),
       el('p', { className: 'muted', textContent: 'Stop whenever you like. Everything you add goes into your statistics.' }), stop);
   }
-  // Test the autocounter: what it counted, and a way to report a problem
+  // Test the autocounter: what it counted for every dart
   $('testBox').hidden = playing !== 'autotest';
   if (playing === 'autotest') {
-    testUI ||= { list: el('div'), form: reportForm('Autocounter problem') };
     const tests = game.tests || [];
-    testUI.list.replaceChildren(...(tests.length ? tests.map((t, i) => el('div', { className: 'row item' },
-      el('span', { textContent: `Dart ${i + 1}: ${dartName(t)} (${t.by === 'camera' ? 'counted by the camera' : 'typed in'})` }),
-      el('button', { textContent: 'Wrong', onclick: () => { testUI.form.text.value = `Dart ${i + 1}: the camera counted ${dartName(t)} but the dart was in: `; testUI.form.text.focus(); } })))
-      : [el('p', { className: 'muted', textContent: 'Nothing counted yet. Turn the camera on, find the board and throw a dart.' })]));
     $('testBox').replaceChildren(el('h2', { textContent: 'Autocounter test' }),
-      el('p', { className: 'muted', textContent: 'Nothing here is saved to your statistics. Press "Wrong" next to a dart it got wrong, say where it really landed, and send the report.' }),
-      testUI.list, testUI.form);
+      el('p', { className: 'muted', textContent: 'Nothing here is saved to your statistics. Turn the camera on, find the board and throw. This list shows what was counted for every dart.' }),
+      ...(tests.length ? tests.map((t, i) => el('div', { className: 'row item' },
+        el('span', { textContent: `Dart ${i + 1}: ${dartName(t)}` }),
+        el('span', { className: 'muted', textContent: t.by === 'camera' ? 'counted by the camera' : 'typed in' })))
+        : [el('p', { className: 'muted', textContent: 'Nothing counted yet.' })]));
   }
-  if (!camReportUI) { camReportUI = reportForm('Camera problem'); $('camReportBox').append(camReportUI); }
 }
 
 // Everything typed in with "Add data", and the darts of finished games
+/* ---------- This week, weekly goal and data download ---------- */
+const monday = (weeksAgo = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * weeksAgo); return d.getTime(); };
+let weeklyGoal = Number(localStorage.getItem('darts501goal')) || 0;
+
+function weekCard(games) {
+  const done = games.filter(g => g.winner !== null && modeOf(g) !== 'data' && g.players.some(p => !p.cpu && shown(p.name)));
+  const between = (from, to) => done.filter(g => (g.date || 0) >= from && (g.date || 0) < to);
+  const sum = list => {
+    const entries = list.flatMap(g => g.players.map((p, i) => [g, i, p]).filter(([, , p]) => !p.cpu && shown(p.name)).map(([g, i]) => [g, i]));
+    const x01 = entries.filter(([g]) => isX01(g)), t = x01.length ? totals(x01) : { darts: 0, best: 0, average: '–' };
+    return { games: list.length, darts: entries.reduce((n, [g, i]) => n + (g.log || []).filter(d => d.p === i).length, 0), average: t.darts ? Number(t.average) : null, best: t.best };
+  };
+  const now = sum(between(monday(0), Infinity)), before = sum(between(monday(1), monday(0)));
+  const change = (a, b, digits = 0) => a === null || b === null ? '' : a === b ? '–' : (a > b ? '▲ ' : '▼ ') + Math.abs(a - b).toFixed(digits);
+  const show = v => v === null ? '–' : v;
+  const goal = el('select', {}, ...[0, 3, 5, 7, 10, 15].map(n => el('option', { value: n, textContent: n ? `${n} games a week` : 'No goal', selected: n === weeklyGoal })));
+  goal.onchange = () => { weeklyGoal = Number(goal.value); localStorage.setItem('darts501goal', weeklyGoal); update(); };
+  const csv = el('button', { textContent: 'Download my darts data (CSV)' });
+  csv.onclick = () => {
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const rows = [['date', 'mode', 'player', 'dart', 'multiplier', 'points', 'miss']];
+    for (const g of games.filter(g => g.winner !== null)) for (const d of g.log || []) {
+      const p = g.players[d.p];
+      if (p) rows.push([new Date(g.date || 0).toISOString(), modeOf(g), p.name, d.number, d.mult, d.number * d.mult, d.number === 0 ? 1 : 0]);
+    }
+    const link = el('a', { href: URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })), download: 'darts-data.csv' });
+    document.body.append(link); link.click(); link.remove();
+  };
+  return [el('div', { className: 'card' },
+    el('h2', { textContent: 'This week' }),
+    ...(weeklyGoal ? [el('p', { textContent: `Goal: ${Math.min(now.games, weeklyGoal)} of ${weeklyGoal} games${now.games >= weeklyGoal ? ' ✓ done' : ''}` }),
+      el('div', { className: 'bar', style: 'height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px' },
+        el('i', { style: `display:block;height:100%;background:var(--gold);width:${Math.min(100, now.games / weeklyGoal * 100)}%` }))] : []),
+    el('div', { className: 'scroll' }, el('table', {},
+      el('thead', {}, el('tr', {}, ...['', 'This week', 'Last week', 'Change'].map(t => el('th', { textContent: t })))),
+      el('tbody', {}, ...[['Games', now.games, before.games, change(now.games, before.games)],
+        ['Darts thrown', now.darts, before.darts, change(now.darts, before.darts)],
+        ['3-dart average', show(now.average === null ? null : now.average.toFixed(1)), show(before.average === null ? null : before.average.toFixed(1)), change(now.average, before.average, 1)],
+        ['Best turn', now.best || '–', before.best || '–', change(now.best || null, before.best || null)]]
+        .map(r => el('tr', {}, ...r.map((c, i) => el('td', { textContent: c, className: i === 3 && String(c).startsWith('▲') ? 'up' : i === 3 && String(c).startsWith('▼') ? 'down' : '' })))))
+    )),
+    el('label', { className: 'muted' }, 'Weekly goal ', goal),
+    el('div', { style: 'margin-top:10px' }, csv))];
+}
+
 function dataTable(games) {
   const rows = new Map();
   for (const g of games.filter(g => modeOf(g) === 'data' && g.winner !== null)) {
@@ -4266,7 +4273,7 @@ function renderStats() {
 
   const byName = new Map();
   const everyGame = game && game.winner !== null ? [...past, game] : past;
-  parts.push(...progress(everyGame));
+  parts.push(...weekCard(everyGame), ...progress(everyGame));
   const finished = everyGame.filter(isX01);
   for (const g of finished) {
     g.players.forEach((p, i) => byName.set(p.name, [...(byName.get(p.name) || []), [g, i]]));

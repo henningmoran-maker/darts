@@ -139,6 +139,16 @@
   #badgeTab .new { display:inline-block; background:var(--gold); color:#222; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:800; margin-left:6px; }
   #badgeTab .filters { display:flex; gap:6px; margin:8px 0 12px; flex-wrap:wrap; }
   #badgeTab .filters button[aria-pressed=true] { background:var(--gold); color:#222; }
+  #badgeTab .meter { position:relative; margin:12px 0 4px 4px; }
+  #badgeTab .meter .track { position:absolute; left:6px; top:22px; bottom:22px; width:3px; background:rgba(255,255,255,.15); border-radius:2px; }
+  #badgeTab .meter .fill { position:absolute; left:0; top:0; width:3px; background:var(--gold); border-radius:2px; }
+  #badgeTab .meter .step { position:relative; display:flex; align-items:center; gap:12px; height:44px; padding:0 8px 0 0; opacity:.55; font-size:14px; }
+  #badgeTab .meter .step.reached { opacity:1; }
+  #badgeTab .meter .dot { flex:none; width:15px; height:15px; border-radius:50%; border:2px solid var(--gold); background:#10201a; z-index:1; }
+  #badgeTab .meter .reached .dot { background:var(--gold); }
+  #badgeTab .meter .you { background:rgba(242,193,78,.16); border-radius:10px; font-weight:700; opacity:1; padding-left:0; }
+  #badgeTab .meter .you .dot { width:19px; height:19px; margin-left:-2px; box-shadow:0 0 0 4px rgba(242,193,78,.35); }
+  #badgeTab .meter .need { margin-left:auto; text-align:right; font-size:12px; font-weight:400; }
   #badgeTab .pro { font-size:15px; margin:4px 0; }
   #badgeTab .pro .points { font-size:28px; font-weight:800; color:var(--gold); margin-right:4px; }
   #badgeTab details { margin-top:10px; font-size:14px; }
@@ -3897,6 +3907,19 @@ function proPoints(games) {
   return out;
 }
 
+// Every level, with a marker where this player is
+function proMeter(points, average) {
+  const level = levelOf(points, average);
+  const span = level.next ? level.next[0] - level.from : 1;
+  const frac = !level.next ? 0 : level.held ? 0.9 : Math.min(0.95, (points - level.from) / span);
+  const rows = LEVELS.map(([from, name, avg], i) => el('div', { className: 'step' + (i <= level.index ? ' reached' : '') + (i === level.index ? ' you' : '') },
+    el('span', { className: 'dot' }),
+    el('span', { textContent: `${i + 1}. ${name}${i === level.index ? `  ← you: ${points.toLocaleString()} points` : ''}` }),
+    el('span', { className: 'need muted', textContent: i === 0 ? 'start' : `${from.toLocaleString()} points${avg ? ' · ' + avg + '+ avg' : ''}` })));
+  return el('div', { className: 'meter' },
+    el('div', { className: 'track' }, el('div', { className: 'fill', style: `height:${(level.index + frac) * 44}px` })), ...rows);
+}
+
 function proCard(games) {
   const all = proPoints(games);
   const rows = [...all].filter(([name]) => shown(name)).sort((a, b) => b[1].total - a[1].total);
@@ -3911,13 +3934,13 @@ function proCard(games) {
           el('span', { className: 'points', textContent: p.total.toLocaleString() }),
           el('span', { textContent: ` points · Level ${level.index + 1}: ${level.name}` })),
         el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (p.total - level.from) / span * 100) : 100}%` })),
+        proMeter(p.total, p.average || 0),
         el('p', { className: 'muted', textContent: (level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} three-dart average (yours: ${(p.average || 0).toFixed(1)}). ` : level.next ? `${(level.next[0] - p.total).toLocaleString()} more points for ${level.next[1]}, which also needs a ${level.next[2]} average (yours: ${(p.average || 0).toFixed(1)}). ` : 'Top level reached. ')
           + POINT_RULES.filter(([key]) => p[key]).map(([key, label]) => `${label} ${p[key]}`).join(' · ') })];
     }),
     ...(rows.length ? [] : [el('p', { className: 'muted', textContent: 'Finish a game to start earning points.' })]),
-    el('details', {}, el('summary', { textContent: 'How to earn points, and the levels' }),
-      el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` }))),
-      el('ol', {}, ...LEVELS.map(([from, name, avg]) => el('li', { textContent: `${name} (from ${from.toLocaleString()} points${avg ? `, ${avg}+ average` : ''})` })))));
+    el('details', {}, el('summary', { textContent: 'How to earn points' }),
+      el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` })))));
 }
 
 let badgeFilter = 'all';

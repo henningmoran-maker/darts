@@ -3827,7 +3827,7 @@ function streakArt(n) {
 const LEVELS = [[0, 'Newcomer'], [100, 'Rookie'], [250, 'Amateur'], [500, 'Club Player'], [900, 'League Player'], [1500, 'County Player'],
   [2500, 'Challenger'], [4000, 'Tour Card Holder'], [6500, 'Pro'], [10000, 'Elite Pro'], [15000, 'World Class'], [25000, 'Legend']];
 const POINT_RULES = [
-  ['games', 'Games finished', '10 each'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
+  ['games', 'Points scored in games', 'points scored ÷ 10 × 2, every game'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
   ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
   ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each']];
 
@@ -3849,7 +3849,9 @@ function proPoints(games) {
   for (const g of games.filter(g => g.winner !== null).sort((a, b) => (a.date || 0) - (b.date || 0))) {
     g.players.forEach((p, i) => {
       if (p.cpu) return;
-      add(p.name, 'games', 10);
+      // points scored in the game, divided by 10, times 2
+      const scored = isX01(g) ? totals([[g, i]]).scored : (g.log || []).filter(d => d.p === i).reduce((sum, d) => sum + d.number * d.mult, 0);
+      add(p.name, 'games', Math.round(scored / 10 * 2));
       if (g.winner === i) add(p.name, 'wins', 15);
       if (!isX01(g)) return;
       for (const t of turnsOf(g, i).filter(Boolean)) {

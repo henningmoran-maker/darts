@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://moranlutz-png.github.io/darts/sitemap.xml

@@ -139,6 +139,9 @@
   #badgeTab .new { display:inline-block; background:var(--gold); color:#222; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:800; margin-left:6px; }
   #badgeTab .filters { display:flex; gap:6px; margin:8px 0 12px; flex-wrap:wrap; }
   #badgeTab .filters button[aria-pressed=true] { background:var(--gold); color:#222; }
+  #badgeTab .pro { font-size:15px; margin:4px 0; }
+  #badgeTab .pro .points { font-size:28px; font-weight:800; color:var(--gold); margin-right:4px; }
+  #badgeTab details { margin-top:10px; font-size:14px; }
   #badgeTab .bar { height:10px; border-radius:6px; background:rgba(255,255,255,.12); overflow:hidden; margin:8px 0; }
   #badgeTab .bar i { display:block; height:100%; background:var(--gold); }
   .confetti { position:fixed; top:-12px; width:9px; height:14px; z-index:99999; pointer-events:none; animation:fall 1.9s ease-in forwards; }
@@ -3650,6 +3653,12 @@ function checkBadges() {
     earned[`${name}|${badge}`] = Date.now();
     fresh.push(name ? `${name}: ${badge}` : badge);
   }
+  for (const [name, p] of proPoints(all)) {
+    if (roster.some(r => r.online && r.name === name)) continue;
+    const index = levelOf(p.total).index, key = `level|${name}`;
+    if (earned[key] !== undefined && index > earned[key]) fresh.push(`${name} reached level ${index + 1}: ${LEVELS[index][1]}`);
+    if (earned[key] === undefined || index > earned[key]) earned[key] = index;
+  }
   const daily = dailyToday(all);
   if (daily.done && !earned[daily.key]) {
     earned[daily.key] = Date.now();
@@ -3813,6 +3822,85 @@ function streakArt(n) {
     <text x="150" y="246" text-anchor="middle" font-size="14" fill="#d9a521">★</text></svg>`;
 }
 
+/* ---------- Dart Pro Points: the app's experience points ----------
+   Worked out from everything already saved, so nothing extra has to be stored. */
+const LEVELS = [[0, 'Newcomer'], [100, 'Rookie'], [250, 'Amateur'], [500, 'Club Player'], [900, 'League Player'], [1500, 'County Player'],
+  [2500, 'Challenger'], [4000, 'Tour Card Holder'], [6500, 'Pro'], [10000, 'Elite Pro'], [15000, 'World Class'], [25000, 'Legend']];
+const POINT_RULES = [
+  ['games', 'Games finished', '10 each'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
+  ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
+  ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each']];
+
+function levelOf(points) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && points >= LEVELS[i + 1][0]) i++;
+  return { index: i, name: LEVELS[i][1], from: LEVELS[i][0], next: LEVELS[i + 1] };
+}
+
+// name -> { total, games, wins, turns, ... }
+function proPoints(games) {
+  const out = new Map(), bestAverage = new Map();
+  const add = (name, key, n) => {
+    const p = out.get(name) || { total: 0 };
+    out.set(name, p);
+    p[key] = (p[key] || 0) + n;
+    p.total += n;
+  };
+  for (const g of games.filter(g => g.winner !== null).sort((a, b) => (a.date || 0) - (b.date || 0))) {
+    g.players.forEach((p, i) => {
+      if (p.cpu) return;
+      add(p.name, 'games', 10);
+      if (g.winner === i) add(p.name, 'wins', 15);
+      if (!isX01(g)) return;
+      for (const t of turnsOf(g, i).filter(Boolean)) {
+        if (t.bust) continue;
+        if (t.scored === 180) add(p.name, 'turns', 50);
+        else if (t.scored >= 140) add(p.name, 'turns', 15);
+        else if (t.scored >= 100) add(p.name, 'turns', 5);
+      }
+      const mine = totals([[g, i]]);
+      if (mine.darts < 9) return;
+      const average = Number(mine.average);
+      add(p.name, 'averages', average >= 100 ? 100 : average >= 80 ? 50 : average >= 60 ? 25 : average >= 40 ? 10 : 0);
+      if (bestAverage.has(p.name) && average > bestAverage.get(p.name)) add(p.name, 'better', 20);
+      bestAverage.set(p.name, Math.max(average, bestAverage.get(p.name) || 0));
+    });
+  }
+  for (const [name, list] of badgesByPlayer(games, () => true)) add(name, 'badges', 50 * list.filter(b => b[1]).length);
+  const certs = certificatesEarned(games);
+  for (const cert of CERTS) for (const name of certs.get(cert.id).keys()) add(name, 'certificates', 1000);
+  const mine = roster.find(r => r.id === me.player)?.name || roster[0]?.name;
+  if (mine) {
+    const days = Math.max(streak.best || 0, streak.count);
+    add(mine, 'badges', 100 * STREAK_BADGES.filter(n => days >= n).length);
+    add(mine, 'challenges', 30 * Object.keys(earned).filter(k => k.startsWith('daily|')).length);
+  }
+  return out;
+}
+
+function proCard(games) {
+  const all = proPoints(games);
+  const rows = [...all].filter(([name]) => shown(name)).sort((a, b) => b[1].total - a[1].total);
+  return el('div', { className: 'card' },
+    el('h2', { textContent: 'Dart Pro Points' }),
+    el('p', { className: 'muted', textContent: 'Play, score big, get better, earn badges and certificates to climb the levels.' }),
+    ...rows.flatMap(([name, p]) => {
+      const level = levelOf(p.total);
+      const span = level.next ? level.next[0] - level.from : 1;
+      return [el('strong', { textContent: name }),
+        el('div', { className: 'pro' },
+          el('span', { className: 'points', textContent: p.total.toLocaleString() }),
+          el('span', { textContent: ` points · Level ${level.index + 1}: ${level.name}` })),
+        el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (p.total - level.from) / span * 100) : 100}%` })),
+        el('p', { className: 'muted', textContent: (level.next ? `${(level.next[0] - p.total).toLocaleString()} more for ${level.next[1]}. ` : 'Top level reached. ')
+          + POINT_RULES.filter(([key]) => p[key]).map(([key, label]) => `${label} ${p[key]}`).join(' · ') })];
+    }),
+    ...(rows.length ? [] : [el('p', { className: 'muted', textContent: 'Finish a game to start earning points.' })]),
+    el('details', {}, el('summary', { textContent: 'How to earn points, and the levels' }),
+      el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` }))),
+      el('ol', {}, ...LEVELS.map(([from, name]) => el('li', { textContent: `${name} (from ${from.toLocaleString()} points)` })))));
+}
+
 let badgeFilter = 'all';
 const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const PROGRESS = {
@@ -3851,7 +3939,7 @@ function renderBadgeTab() {
   const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
   const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
   filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'earned', 'locked'][i] === badgeFilter)));
-  $('badgeTab').replaceChildren(el('div', { className: 'card' },
+  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), el('div', { className: 'card' },
     el('h2', { textContent: "Today's challenge" }),
     el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
     el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),

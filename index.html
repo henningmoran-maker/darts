@@ -3655,7 +3655,7 @@ function checkBadges() {
   }
   for (const [name, p] of proPoints(all)) {
     if (roster.some(r => r.online && r.name === name)) continue;
-    const index = levelOf(p.total).index, key = `level3|${name}`;
+    const index = levelOf(p.total, p.average || 0).index, key = `level4|${name}`;
     if (earned[key] !== undefined && index > earned[key]) fresh.push(`${name} reached level ${index + 1}: ${LEVELS[index][1]}`);
     if (earned[key] === undefined || index > earned[key]) earned[key] = index;
   }
@@ -3824,22 +3824,24 @@ function streakArt(n) {
 
 /* ---------- Dart Pro Points: the app's experience points ----------
    Worked out from everything already saved, so nothing extra has to be stored. */
-const LEVELS = [[0, 'Newcomer'], [1000, 'Rookie'], [3000, 'Amateur'], [6000, 'Club Player'], [10000, 'League Player'], [16000, 'County Player'],
-  [25000, 'Challenger'], [40000, 'Tour Card Holder'], [65000, 'Pro'], [100000, 'Elite Pro'], [160000, 'World Class'], [250000, 'Legend']];
+// [points needed, name, 3-dart average needed]: points alone are not enough, you also have to play well
+const LEVELS = [[0, 'Newcomer', 0], [1000, 'Rookie', 0], [3000, 'Amateur', 25], [6000, 'Club Player', 35], [10000, 'League Player', 45], [16000, 'County Player', 55],
+  [25000, 'Challenger', 65], [40000, 'Tour Card Holder', 72], [65000, 'Pro', 80], [100000, 'Elite Pro', 87], [160000, 'World Class', 91], [250000, 'Legend', 95]];
 const POINT_RULES = [
   ['games', 'Points scored in games', 'points scored ÷ 10 × 2, every game'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
   ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
   ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each'], ['friends', 'Friends', '100 for each friend you have, 400 at most']];
 
-function levelOf(points) {
+function levelOf(points, average = 0) {
   let i = 0;
-  while (i + 1 < LEVELS.length && points >= LEVELS[i + 1][0]) i++;
-  return { index: i, name: LEVELS[i][1], from: LEVELS[i][0], next: LEVELS[i + 1] };
+  while (i + 1 < LEVELS.length && points >= LEVELS[i + 1][0] && average >= LEVELS[i + 1][2]) i++;
+  const next = LEVELS[i + 1];
+  return { index: i, name: LEVELS[i][1], from: LEVELS[i][0], next, held: !!next && points >= next[0] };   // held: enough points, average too low
 }
 
 // name -> { total, games, wins, turns, ... }
 function proPoints(games) {
-  const out = new Map(), bestAverage = new Map();
+  const out = new Map(), bestAverage = new Map(), overall = new Map();
   const add = (name, key, n) => {
     const p = out.get(name) || { total: 0 };
     out.set(name, p);
@@ -3861,6 +3863,9 @@ function proPoints(games) {
         else if (t.scored >= 100) add(p.name, 'turns', 5);
       }
       const mine = totals([[g, i]]);
+      const sum = overall.get(p.name) || { scored: 0, darts: 0 };
+      overall.set(p.name, sum);
+      sum.scored += mine.scored; sum.darts += mine.darts;
       if (mine.darts < 9) return;
       const average = Number(mine.average);
       add(p.name, 'averages', average >= 100 ? 100 : average >= 80 ? 50 : average >= 60 ? 25 : average >= 40 ? 10 : 0);
@@ -3868,6 +3873,7 @@ function proPoints(games) {
       bestAverage.set(p.name, Math.max(average, bestAverage.get(p.name) || 0));
     });
   }
+  for (const [name, sum] of overall) if (out.has(name)) out.get(name).average = sum.darts >= 27 ? sum.scored / sum.darts * 3 : 0;
   for (const [name, list] of badgesByPlayer(games, () => true)) add(name, 'badges', 50 * list.filter(b => b[1]).length);
   const certs = certificatesEarned(games);
   for (const cert of CERTS) for (const name of certs.get(cert.id).keys()) add(name, 'certificates', 1000);
@@ -3888,20 +3894,20 @@ function proCard(games) {
     el('h2', { textContent: 'Dart Pro Points' }),
     el('p', { className: 'muted', textContent: 'Play, score big, get better, earn badges and certificates to climb the levels.' }),
     ...rows.flatMap(([name, p]) => {
-      const level = levelOf(p.total);
+      const level = levelOf(p.total, p.average || 0);
       const span = level.next ? level.next[0] - level.from : 1;
       return [el('strong', { textContent: name }),
         el('div', { className: 'pro' },
           el('span', { className: 'points', textContent: p.total.toLocaleString() }),
           el('span', { textContent: ` points · Level ${level.index + 1}: ${level.name}` })),
         el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (p.total - level.from) / span * 100) : 100}%` })),
-        el('p', { className: 'muted', textContent: (level.next ? `${(level.next[0] - p.total).toLocaleString()} more for ${level.next[1]}. ` : 'Top level reached. ')
+        el('p', { className: 'muted', textContent: (level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} three-dart average (yours: ${(p.average || 0).toFixed(1)}). ` : level.next ? `${(level.next[0] - p.total).toLocaleString()} more points for ${level.next[1]}, which also needs a ${level.next[2]} average (yours: ${(p.average || 0).toFixed(1)}). ` : 'Top level reached. ')
           + POINT_RULES.filter(([key]) => p[key]).map(([key, label]) => `${label} ${p[key]}`).join(' · ') })];
     }),
     ...(rows.length ? [] : [el('p', { className: 'muted', textContent: 'Finish a game to start earning points.' })]),
     el('details', {}, el('summary', { textContent: 'How to earn points, and the levels' }),
       el('ul', {}, ...POINT_RULES.map(([, label, how]) => el('li', { textContent: `${label}: ${how}` }))),
-      el('ol', {}, ...LEVELS.map(([from, name]) => el('li', { textContent: `${name} (from ${from.toLocaleString()} points)` })))));
+      el('ol', {}, ...LEVELS.map(([from, name, avg]) => el('li', { textContent: `${name} (from ${from.toLocaleString()} points${avg ? `, ${avg}+ average` : ''})` })))));
 }
 
 let badgeFilter = 'all';

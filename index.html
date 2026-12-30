@@ -3829,7 +3829,7 @@ const LEVELS = [[0, 'Newcomer'], [500, 'Rookie'], [1500, 'Amateur'], [3000, 'Clu
 const POINT_RULES = [
   ['games', 'Points scored in games', 'points scored ÷ 10 × 2, every game'], ['wins', 'Wins', '15 each'], ['turns', 'Big turns', '100+ = 5, 140+ = 15, 180 = 50'],
   ['averages', 'Good averages', '40+ = 10, 60+ = 25, 80+ = 50, 100+ = 100 per game'], ['better', 'Getting better', '20 each time you beat your best average'],
-  ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each']];
+  ['badges', 'Badges', '50 each (streak badges 100)'], ['certificates', 'Certificates', '1000 each'], ['challenges', 'Daily challenges', '30 each'], ['friends', 'Friends', '100 for each friend you have']];
 
 function levelOf(points) {
   let i = 0;
@@ -3875,6 +3875,7 @@ function proPoints(games) {
   if (mine) {
     const days = Math.max(streak.best || 0, streak.count);
     add(mine, 'badges', 100 * STREAK_BADGES.filter(n => days >= n).length);
+    add(mine, 'friends', 100 * friends.length);
     add(mine, 'challenges', 30 * Object.keys(earned).filter(k => k.startsWith('daily|')).length);
   }
   return out;

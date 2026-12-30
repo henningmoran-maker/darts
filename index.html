@@ -135,6 +135,16 @@
   #badgeTab .tile { text-align:center; font-size:13px; }
   #badgeTab .pic { width:100%; aspect-ratio:300/250; background:var(--badges, url(badges.webp)) no-repeat; transition:filter .2s, opacity .2s; }
   #badgeTab .pic.art { background:none; }
+  #badgeTab .tile.fresh .pic { animation:pop .6s ease-out; }
+  #badgeTab .new { display:inline-block; background:var(--gold); color:#222; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:800; margin-left:6px; }
+  #badgeTab .filters { display:flex; gap:6px; margin:8px 0 12px; flex-wrap:wrap; }
+  #badgeTab .filters button[aria-pressed=true] { background:var(--gold); color:#222; }
+  #badgeTab .bar { height:10px; border-radius:6px; background:rgba(255,255,255,.12); overflow:hidden; margin:8px 0; }
+  #badgeTab .bar i { display:block; height:100%; background:var(--gold); }
+  .confetti { position:fixed; top:-12px; width:9px; height:14px; z-index:99999; pointer-events:none; animation:fall 1.9s ease-in forwards; }
+  @keyframes fall { to { transform:translateY(105vh) rotate(720deg); opacity:.9; } }
+  @keyframes pop { 0% { transform:scale(.6); opacity:0; } 70% { transform:scale(1.08); } 100% { transform:scale(1); opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { .confetti { display:none; } #badgeTab .tile.fresh .pic { animation:none; } }
   #badgeTab .pic svg { display:block; width:100%; height:100%; }
   #badgeTab .tile.locked .pic { filter:grayscale(1) brightness(.6); opacity:.5; }
   #badgeTab .tile strong { display:block; margin-top:2px; }
@@ -3560,15 +3570,66 @@ function badgesByPlayer(games, wanted) {
       if (won && turns.at(-1)?.scored >= 100) s.checkout = true;
     });
   }
-  return new Map([...players].map(([name, s]) => [name, [
+  return new Map([...players].map(([name, s]) => [name, Object.assign([
     ['First win', s.wins > 0], ['10 games', s.games >= 10], ['Triple 20', !!s.t20], ['Bullseye', !!s.bull],
     ['100+ turn', s.best >= 100], ['140+ turn', s.best >= 140], ['180', s.best >= 180],
     ['10 wins', s.wins >= 10], ['50 games', s.games >= 50], ['3 wins in a row', s.row >= 3], ['Three trebles', !!s.hat],
     ['Double finish', !!s.double], ['100+ checkout', !!s.checkout], ['Knockout winner', !!s.won.knockout],
-    ['Cricket winner', !!s.won.cricket], ['Clock winner', !!s.won.clock], ['Online winner', !!s.online]]]));
+    ['Cricket winner', !!s.won.cricket], ['Clock winner', !!s.won.clock], ['Online winner', !!s.online]], { stats: s })]));
 }
 
 const STREAK_BADGES = [3, 7, 30, 100];
+
+// Sound and confetti when something is earned (the sound can be turned off on the Badges tab)
+let chimeOn = localStorage.getItem('darts501chime') !== 'off';
+function celebrateBadge() {
+  if (chimeOn && window.AudioContext) {
+    try {
+      audio ||= new AudioContext();
+      audio.resume();
+      [659.25, 783.99, 1046.5].forEach((hz, i) => {
+        const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + i * 0.13;
+        osc.type = 'triangle'; osc.frequency.value = hz;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.18, at + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(at); osc.stop(at + 0.5);
+      });
+    } catch {}
+  }
+  const colours = ['#f2c14e', '#c8201c', '#0f8a47', '#ffffff', '#ff6a1a'];
+  for (let i = 0; i < 40; i++) {
+    const piece = el('div', { className: 'confetti' });
+    piece.style.cssText = `left:${Math.random() * 100}vw;background:${colours[i % colours.length]};animation-delay:${(Math.random() * 0.5).toFixed(2)}s;animation-duration:${(1.5 + Math.random()).toFixed(2)}s`;
+    document.body.append(piece);
+    setTimeout(() => piece.remove(), 3200);
+  }
+}
+
+// A different challenge every day, counted from today's games
+const DAILY = [
+  ['Hit a treble 20', 1, d => d.number === 20 && d.mult === 3],
+  ['Hit 3 doubles', 3, d => d.mult === 2 || d.number === 50],
+  ['Hit 5 trebles', 5, d => d.mult === 3],
+  ['Hit the bullseye', 1, d => d.number === 50],
+  ['Throw 30 darts', 30, () => true],
+  ['Score 100 or more in one turn', 1, null, 'turn'],
+  ['Win a game', 1, null, 'win']];
+function dailyToday(games) {
+  const [title, target, test, kind] = DAILY[dayNumber() % DAILY.length];
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  let count = 0;
+  for (const g of games.filter(g => (g.date || 0) >= midnight)) {
+    g.players.forEach((p, i) => {
+      if (p.cpu) return;
+      if (kind === 'win') { if (g.winner === i) count++; return; }
+      if (kind === 'turn') { if (isX01(g)) count += turnsOf(g, i).filter(t => t && !t.bust && t.scored >= 100).length; return; }
+      count += (g.log || []).filter(d => d.p === i && test(d)).length;
+    });
+  }
+  return { title, target, count: Math.min(count, target), done: count >= target, key: 'daily|' + dayNumber() };
+}
 
 // Says so as soon as a new badge is earned
 function checkBadges() {
@@ -3583,9 +3644,15 @@ function checkBadges() {
     earned[`${name}|${badge}`] = Date.now();
     fresh.push(name ? `${name}: ${badge}` : badge);
   }
+  const daily = dailyToday(all);
+  if (daily.done && !earned[daily.key]) {
+    earned[daily.key] = Date.now();
+    fresh.push("Today's challenge: " + daily.title);
+  }
   if (!fresh.length) return;
   save();
   popUp('🏅 Badge earned', fresh.slice(-3).join(', '));
+  celebrateBadge();
 }
 
 // The pictures are one sheet (badges.webp, 1536 x 1024); each badge is cut out by position
@@ -3613,6 +3680,7 @@ function certificatesEarned(games) {
   const got = new Map(CERTS.map(c => [c.id, new Map()]));
   const give = (id, name, date) => { if (!got.get(id).has(name) || date < got.get(id).get(name)) got.get(id).set(name, date); };
   const slam = new Map();   // name -> { won: {mode: true}, max: bool }
+  const near = { nine: 999, c170: 0, max3: 0, slam: 0 };
   for (const g of [...games].filter(g => g.winner !== null).sort((a, b) => (a.date || 0) - (b.date || 0))) {
     g.players.forEach((p, i) => {
       if (p.cpu || (g.online && roster.some(r => r.online && r.name === p.name))) return;
@@ -3624,19 +3692,31 @@ function certificatesEarned(games) {
         const turns = turnsOf(g, i).filter(Boolean);
         const maxes = turns.filter(t => !t.bust && t.scored === 180).length;
         if (maxes >= 1) s.max = true;
+        near.max3 = Math.max(near.max3, maxes);
+        if (won && modeOf(g) === '501') near.nine = Math.min(near.nine, turns.reduce((n, t) => n + t.darts, 0));
+        if (won && turns.at(-1)) near.c170 = Math.max(near.c170, turns.at(-1).scored);
         if (maxes >= 3) give('max3', p.name, date);
         if (won && modeOf(g) === '501' && turns.reduce((n, t) => n + t.darts, 0) === 9) give('nine', p.name, date);
         if (won && turns.at(-1)?.scored === 170) give('c170', p.name, date);
       }
+      near.slam = Math.max(near.slam, ['501', 'cricket', 'clock', 'knockout'].filter(m => s.won[m]).length + (s.max ? 1 : 0));
       if (s.max && ['501', 'cricket', 'clock', 'knockout'].every(m => s.won[m])) give('slam', p.name, date);
     });
   }
+  got.near = near;
   if (Math.max(streak.best || 0, streak.count) >= 100) {
     const name = roster.find(r => r.id === me.player)?.name || roster[0]?.name;
     if (name) give('days', name, earned['|100 day streak'] || Date.now());
   }
   return got;
 }
+
+const certProgress = (id, near, days) => ({
+  nine: near.nine < 999 ? `Fewest darts in a 501 win so far: ${near.nine}` : 'No 501 win yet',
+  c170: near.c170 ? `Biggest finishing turn so far: ${near.c170}` : 'No game won yet',
+  max3: `Most 180s in one game so far: ${near.max3} of 3`,
+  days: `${days} of 100 days`,
+  slam: `${near.slam} of 5 done (501, Cricket, Clock, Knockout wins and a 180)` })[id];
 
 // Writes the name and date on the picture and hands back a PNG
 function certificatePicture(cert, name, date) {
@@ -3727,30 +3807,57 @@ function streakArt(n) {
     <text x="150" y="246" text-anchor="middle" font-size="14" fill="#d9a521">★</text></svg>`;
 }
 
+let badgeFilter = 'all';
+const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const PROGRESS = {
+  '10 games': [s => s.games, 10, 'games'], '50 games': [s => s.games, 50, 'games'], '10 wins': [s => s.wins, 10, 'wins'],
+  '3 wins in a row': [s => s.row, 3, 'wins in a row'], '100+ turn': [s => s.best, 100, 'best turn'],
+  '140+ turn': [s => s.best, 140, 'best turn'], '180': [s => s.best, 180, 'best turn'] };
+
 function renderBadgeTab() {
   clearedBadgeSheet().then(url => { if (url) $('badgeTab').style.setProperty('--badges', `url(${url})`); });
   const players = badgesByPlayer(game ? [...past, game] : past, shown);
   const days = Math.max(streak.best || 0, streak.count);
   const certs = certificatesEarned(game ? [...past, game] : past);
-  const tile = (title, text, who, style, art) => el('div', { className: 'tile' + (who.length ? '' : ' locked') },
+  const tile = (title, text, who, style, art, fresh) => el('div', { className: 'tile' + (who.length ? '' : ' locked') + (fresh ? ' fresh' : '') },
     ...(style ? [el('div', { className: 'pic', style })] : art ? [el('div', { className: 'pic art', innerHTML: art })] : []),
-    el('strong', { textContent: title }),
+    el('strong', { textContent: title }, ...(fresh ? [el('span', { className: 'new', textContent: 'NEW' })] : [])),
     el('span', { className: 'muted', textContent: text }),
     ...(who.length ? [el('div', { className: 'who', textContent: who.join(', ') })] : []));
   const tiles = BADGE_INFO.map(([title, text], n) => {
     const left = BADGE_COLUMNS[n % 5], top = BADGE_ROWS[Math.floor(n / 5)];
     const style = `background-size:${BADGE_SHEET[0] / BADGE_CELL[0] * 100}% auto;background-position:${left / (BADGE_SHEET[0] - BADGE_CELL[0]) * 100}% ${top / (BADGE_SHEET[1] - BADGE_CELL[1]) * 100}%`;
-    const who = [...players].filter(([, list]) => list.some(b => b[0] === title && b[1])).map(([name]) => name);
-    return tile(title, text, who, style);
+    const holders = [...players].filter(([, list]) => list.some(b => b[0] === title && b[1])).map(([name]) => name);
+    const stamps = holders.map(name => earned[`${name}|${title}`]).filter(Boolean);
+    const who = holders.map(name => earned[`${name}|${title}`] ? `${name} · ${when(earned[`${name}|${title}`])}` : name);
+    let more = text;
+    if (!holders.length && PROGRESS[title]) {
+      const [read, goal, unit] = PROGRESS[title];
+      const top = [...players].map(([name, list]) => [name, read(list.stats)]).sort((a, b) => b[1] - a[1])[0];
+      if (top) more = `${text} ${top[0]}: ${Math.min(top[1], goal)} of ${goal} ${unit}.`;
+    }
+    return tile(title, more, who, style, '', stamps.some(t => Date.now() - t < 86400000));
   });
-  const streaks = STREAK_BADGES.map(n => tile(`${n} day streak`, `Finish a full game on ${n} days in a row.` + (days >= n ? '' : ` ${days} of ${n} so far.`), days >= n ? ['Earned'] : [], '', streakArt(n)));
+  const streaks = STREAK_BADGES.map(n => tile(`${n} day streak`, `Finish a full game on ${n} days in a row.` + (days >= n ? '' : ` ${days} of ${n} so far.`), days >= n ? [earned[`|${n} day streak`] ? `Earned · ${when(earned[`|${n} day streak`])}` : 'Earned'] : [], '', streakArt(n), days >= n && Date.now() - (earned[`|${n} day streak`] || 0) < 86400000));
+  const hide = t => badgeFilter === 'earned' ? t.classList.contains('locked') : badgeFilter === 'locked' ? !t.classList.contains('locked') : false;
   const done = tiles.filter(t => !t.classList.contains('locked')).length + streaks.filter(t => !t.classList.contains('locked')).length;
+  const daily = dailyToday(game ? [...past, game] : past);
+  const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
+  const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
+  filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'earned', 'locked'][i] === badgeFilter)));
   $('badgeTab').replaceChildren(el('div', { className: 'card' },
+    el('h2', { textContent: "Today's challenge" }),
+    el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
+    el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),
+    el('p', { className: 'muted', textContent: `${daily.count} of ${daily.target} today. Challenges completed so far: ${completed}.` })),
+    el('div', { className: 'card' },
     el('h2', { textContent: 'Badges' }),
     el('p', { className: 'muted', textContent: `${done} of ${BADGE_INFO.length + STREAK_BADGES.length} earned. Faded ones are still to get.` }),
-    el('div', { className: 'grid' }, ...tiles),
+    el('div', { className: 'filters' }, ...filters,
+      el('button', { textContent: chimeOn ? 'Sound: on' : 'Sound: off', onclick: () => { chimeOn = !chimeOn; localStorage.setItem('darts501chime', chimeOn ? 'on' : 'off'); if (chimeOn) celebrateBadge(); renderBadgeTab(); } })),
+    el('div', { className: 'grid' }, ...tiles.filter(t => !hide(t))),
     el('h2', { textContent: 'Streak badges' }),
-    el('div', { className: 'grid' }, ...streaks)),
+    el('div', { className: 'grid' }, ...streaks.filter(t => !hide(t)))),
     el('div', { className: 'card' },
       el('h2', { textContent: 'Certificates' }),
       el('p', { className: 'muted', textContent: 'Five very hard achievements. Earn one and you can download it with your name and the date, or print it.' }),
@@ -3761,7 +3868,7 @@ function renderBadgeTab() {
         return el('div', { className: 'tile cert' + (who.length ? '' : ' locked') },
           el('div', { className: 'pic', style }),
           el('strong', { textContent: cert.title }),
-          el('span', { className: 'muted', textContent: cert.text }),
+          el('span', { className: 'muted', textContent: cert.text + (who.length ? '' : ' ' + certProgress(cert.id, certs.near, days) + '.') }),
           ...who.map(([name, date]) => el('div', { className: 'row' },
             el('span', { className: 'who', textContent: `${name}, ${new Date(date).toLocaleDateString()}` }),
             el('button', { textContent: 'Download', onclick: () => downloadCertificate(cert, name, date) }),
@@ -3804,11 +3911,15 @@ function records(games) {
   const keep = (r, key, value, lowest) => {
     if (r[key] === undefined || (lowest ? value < r[key] : value > r[key])) r[key] = value;
   };
-  for (const g of games) {
+  const run = new Map();
+  for (const g of [...games].sort((a, b) => (a.date || 0) - (b.date || 0))) {
     g.players.forEach((p, i) => {
       if (p.cpu || !shown(p.name)) return;
       const r = best.get(p.name) || {};
       best.set(p.name, r);
+      run.set(p.name, g.winner === i ? (run.get(p.name) || 0) + 1 : 0);
+      keep(r, 'run', run.get(p.name));
+      r.thrown = (r.thrown || 0) + (g.log || []).filter(d => d.p === i).length;
       if (modeOf(g) === 'bobs' && g.winner !== null) keep(r, 'bobs', p.score);
       if (!isX01(g)) return;
       const turns = turnsOf(g, i).filter(Boolean);
@@ -3822,8 +3933,8 @@ function records(games) {
     if (best.has(name)) best.get(name).average = Math.max(...entries.map(e => e.average)).toFixed(1);
   }
   if (!best.size) return [];
-  return [table('Personal records', ['Player', 'Best turn', 'Top checkout', 'Fewest darts (501)', 'Best game average', "Bob's 27"],
-    [...best].map(([name, r]) => [name, ...['turn', 'checkout', 'darts', 'average', 'bobs'].map(k => r[k] ?? '–')]))];
+  return [table('Personal records', ['Player', 'Best turn', 'Top checkout', 'Fewest darts (501)', 'Best game average', "Bob's 27", 'Longest win run', 'Darts thrown'],
+    [...best].map(([name, r]) => [name, ...['turn', 'checkout', 'darts', 'average', 'bobs', 'run', 'thrown'].map(k => r[k] ?? '–')]))];
 }
 
 function renderStats() {

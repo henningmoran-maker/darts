@@ -168,6 +168,15 @@
   #badgeTab .cert .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center; margin-top:6px; }
   #printSheet { display:none; }
   @media print { body > *:not(#printSheet) { display:none !important; } #printSheet { display:block; width:100%; } @page { margin:10mm; } }
+  #proMini .pro { font-size:15px; margin:2px 0 6px; }
+  #proMini .points { font-size:26px; font-weight:800; color:var(--gold); margin-right:4px; }
+  #proMini .dots { display:flex; justify-content:space-between; align-items:center; margin:10px 2px 4px; position:relative; }
+  #proMini .dots::before { content:''; position:absolute; left:6px; right:6px; top:50%; height:3px; background:rgba(255,255,255,.15); transform:translateY(-50%); }
+  #proMini .dots i { position:relative; width:11px; height:11px; border-radius:50%; border:2px solid var(--gold); background:#10201a; }
+  #proMini .dots i.reached { background:var(--gold); }
+  #proMini .dots i.you { width:18px; height:18px; box-shadow:0 0 0 4px rgba(242,193,78,.35); }
+  #proMini .bar { height:10px; border-radius:6px; background:rgba(255,255,255,.12); overflow:hidden; margin:8px 0; }
+  #proMini .bar i { display:block; height:100%; background:var(--gold); }
   .badges { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
   .badges span { border:1px solid var(--line); border-radius:999px; padding:5px 10px; font-size:13px; opacity:.45; }
   .badges span.got { opacity:1; background:var(--gold); border-color:var(--gold); color:#222; font-weight:700; }
@@ -252,6 +261,7 @@
 
   <section id="setup">
     <div id="streakBadge" role="img"><svg viewBox="0 0 64 80" aria-hidden="true"><path fill="#ff6a1a" d="M34 2c3 15 24 24 24 48 0 17-12 28-26 28S6 67 6 51c0-11 6-19 12-25 0 7 3 11 7 12C22 24 28 12 34 2z"/><path fill="#ffc93c" d="M33 34c2 10 15 15 15 28 0 9-7 15-16 15s-15-6-15-15c0-8 5-12 8-17 1 5 3 7 5 7-2-7 0-13 3-18z"/></svg><span id="streakCount"></span></div>
+    <div class="card" id="proMini" hidden></div>
     <div class="card">
       <h2>Add players</h2>
       <form id="addForm" class="row">
@@ -677,7 +687,28 @@ function renderQuickInfo() {
 }
 
 /* ---------- Setup screen ---------- */
+// A small version of the pro points meter, shown beside the players on the Play screen
+function renderProMini() {
+  const card = $('proMini'), games = game ? [...past, game] : past, all = proPoints(games);
+  const name = myName(), mine = all.get(name) || [...all].filter(([n]) => roster.some(r => r.name === n)).sort((a, b) => b[1].total - a[1].total)[0]?.[1];
+  const who = all.get(name) ? name : [...all].find(([, v]) => v === mine)?.[0];
+  if (!mine || !who) { card.hidden = true; return; }
+  card.hidden = false;
+  const level = levelOf(mine.total, mine.average || 0);
+  const span = level.next ? level.next[0] - level.from : 1;
+  card.replaceChildren(
+    el('h2', { textContent: 'Dart Pro Points' }),
+    el('div', { className: 'pro' },
+      el('span', { className: 'points', textContent: pointsHeld(who, mine.total).toLocaleString() }),
+      el('span', { textContent: `${who} · Level ${level.index + 1}: ${level.name}` })),
+    el('div', { className: 'dots', title: 'All 12 levels' }, ...LEVELS.map((l, i) => el('i', { className: (i <= level.index ? 'reached ' : '') + (i === level.index ? 'you' : ''), title: l[1] }))),
+    el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (mine.total - level.from) / span * 100) : 100}%` })),
+    el('p', { className: 'muted', textContent: level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} average.` : level.next ? `${(level.next[0] - mine.total).toLocaleString()} more points for ${level.next[1]}.` : 'Top level reached.' }),
+    el('button', { textContent: 'See all levels', onclick: () => showTab('badges') }));
+}
+
 function renderSetup() {
+  renderProMini();
   $('streakCount').textContent = streak.count;
   $('streakBadge').setAttribute('aria-label', `${streak.count} day streak`);
   for (const box of document.querySelectorAll('.opt-cam')) box.checked = autocount;

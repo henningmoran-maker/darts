@@ -3910,29 +3910,31 @@ function proPoints(games) {
 }
 
 // Every level, with a marker where this player is
-function proMeter(points, average) {
+function proMeter(points, average, held = points) {
   const level = levelOf(points, average);
   const span = level.next ? level.next[0] - level.from : 1;
   const frac = !level.next ? 0 : level.held ? 0.9 : Math.min(0.95, (points - level.from) / span);
   const rows = LEVELS.map(([from, name, avg], i) => el('div', { className: 'step' + (i <= level.index ? ' reached' : '') + (i === level.index ? ' you' : '') },
     el('span', { className: 'dot' }),
-    el('span', { textContent: `${i + 1}. ${name}${i === level.index ? `  ← you: ${points.toLocaleString()} points` : ''}` }),
+    el('span', { textContent: `${i + 1}. ${name}${i === level.index ? `  ← you: ${held.toLocaleString()} points` : ''}` }),
     el('span', { className: 'need muted', textContent: i === 0 ? 'start' : `${from.toLocaleString()} points${avg ? ' · ' + avg + '+ avg' : ''}` })));
   return el('div', { className: 'meter' },
     el('div', { className: 'track' }, el('div', { className: 'fill', style: `height:${(level.index + frac) * 44}px` })), ...rows);
 }
 
 // Streak freezes can be bought with pro points. Spending does not lower your level: the level comes from points earned
-const FREEZE_PRICE = 500, MAX_FREEZES = 2;
+const FREEZE_PRICE = 500, MAX_FREEZES = 2, SPEND_SHARE = 5;   // you may spend a fifth of the points you have
+const myName = () => roster.find(r => r.id === me.player)?.name || roster[0]?.name;
+const pointsHeld = (name, total) => Math.max(0, total - (name === myName() ? streak.spent || 0 : 0));
 function shopCard(games) {
-  const name = roster.find(r => r.id === me.player)?.name || roster[0]?.name;
+  const name = myName();
   const total = name ? proPoints(games).get(name)?.total || 0 : 0;
-  const balance = Math.max(0, total - (streak.spent || 0));
-  const full = streak.freezes >= MAX_FREEZES, poor = balance < FREEZE_PRICE;
+  const balance = pointsHeld(name, total), allowed = Math.floor(balance / SPEND_SHARE);
+  const full = streak.freezes >= MAX_FREEZES, poor = allowed < FREEZE_PRICE;
   const buy = el('button', { textContent: `Buy a streak freeze · ${FREEZE_PRICE} points`, disabled: full || poor,
     onclick: () => {
       checkStreak();
-      if (streak.freezes >= MAX_FREEZES || balance < FREEZE_PRICE) return;
+      if (streak.freezes >= MAX_FREEZES || allowed < FREEZE_PRICE) return;
       streak.freezes++;
       streak.spent = (streak.spent || 0) + FREEZE_PRICE;
       popUp('❄️ Streak freeze bought', `${streak.freezes} of ${MAX_FREEZES} freezes held`);
@@ -3942,9 +3944,9 @@ function shopCard(games) {
   return el('div', { className: 'card' },
     el('h2', { textContent: 'Shop' }),
     el('p', { textContent: `❄️ Streak freezes held: ${streak.freezes || 0} of ${MAX_FREEZES}` }),
-    el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `${name} can spend ${balance.toLocaleString()} points.` : ''}` }),
+    el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `${name} has ${balance.toLocaleString()} points and may spend a fifth of them: ${allowed.toLocaleString()}.` : ''}` }),
     buy,
-    el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${(FREEZE_PRICE - balance).toLocaleString()} more points.` : 'Spending points does not lower your level.' }));
+    el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${(FREEZE_PRICE * SPEND_SHARE).toLocaleString()} points to afford one, and you have ${balance.toLocaleString()}.` : 'Spending lowers your points but not your level.' }));
 }
 
 function proCard(games) {
@@ -3958,10 +3960,10 @@ function proCard(games) {
       const span = level.next ? level.next[0] - level.from : 1;
       return [el('strong', { textContent: name }),
         el('div', { className: 'pro' },
-          el('span', { className: 'points', textContent: p.total.toLocaleString() }),
+          el('span', { className: 'points', textContent: pointsHeld(name, p.total).toLocaleString() }),
           el('span', { textContent: ` points · Level ${level.index + 1}: ${level.name}` })),
         el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (p.total - level.from) / span * 100) : 100}%` })),
-        proMeter(p.total, p.average || 0),
+        proMeter(p.total, p.average || 0, pointsHeld(name, p.total)),
         el('p', { className: 'muted', textContent: (level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} three-dart average (yours: ${(p.average || 0).toFixed(1)}). ` : level.next ? `${(level.next[0] - p.total).toLocaleString()} more points for ${level.next[1]}, which also needs a ${level.next[2]} average (yours: ${(p.average || 0).toFixed(1)}). ` : 'Top level reached. ')
           + POINT_RULES.filter(([key]) => p[key]).map(([key, label]) => `${label} ${p[key]}`).join(' · ') })];
     }),

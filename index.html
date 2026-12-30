@@ -3923,7 +3923,7 @@ function proMeter(points, average, held = points) {
 }
 
 // Streak freezes can be bought with pro points. Spending does not lower your level: the level comes from points earned
-const FREEZE_PRICE = 500, MAX_FREEZES = 2, SPEND_SHARE = 5;   // you may spend a fifth of the points you have
+const FREEZE_PRICE = 250, MAX_FREEZES = 2, SPEND_SHARE = 5;   // you may spend a fifth of the points you have
 const myName = () => roster.find(r => r.id === me.player)?.name || roster[0]?.name;
 const pointsHeld = (name, total) => Math.max(0, total - (name === myName() ? streak.spent || 0 : 0));
 function shopCard(games) {

@@ -567,7 +567,7 @@ const MODES = {
   '501': ['501', 'Count down from 501. The first to reach exactly 0 wins.'],
   '301': ['301', 'Count down from 301. The first to reach exactly 0 wins.'],
   '701': ['701', 'Count down from 701. The first to reach exactly 0 wins.'],
-  '2027': ['2027 · New Year special', 'A New Year\'s Eve special: count down from 2027, the year about to start. The first to reach exactly 0 wins. It takes a lot of turns, so settle in.'],
+  '2027': ['2027 · New Year special', 'A New Year\'s Eve special: count down from 2027 against 15 computers, from easy ones up to some better than you. The first to reach exactly 0 wins, and if that is you, you win a gold card.'],
   cricket: ['Cricket', 'Hit 15–20 and Bull three times each (a double counts 2, a triple 3). Extra hits score points while an opponent still needs that number. Close them all with at least as many points as anyone to win.'],
   clock: ['Around the Clock', 'Hit 1 to 20 in order, then the Bull. The first to get there wins.'],
   high: ['High Score', 'Everyone has 8 turns. The most points wins; a tie for first plays another round.'],
@@ -909,6 +909,7 @@ function newGame(players, gameMode, extra = {}) {
 function startGame() {
   if (mode === 'knockout' && order.length < KNOCKOUT_PLAYERS) { alert(`Knockout needs ${KNOCKOUT_PLAYERS} players or more: you and at least 5 friends. Tick them, or invite them.`); return; }
   if (voice) window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '));
+  if (mode === '2027') { if (!order.length) { alert('Tick a player first.'); return; } startField(order[0]); return; }
   newGame(order.map(id => ({ name: nameOf(id) })), mode);
   if (mode === 'autotest' && game && !cam.stream) startCamera();   // the whole point of this one
 }
@@ -1158,7 +1159,7 @@ function renderEvent() {
   const levelIndex = mine ? levelOf(mine.total, mine.average || 0).index : 0;
   const opponents = eventOpponents(levelIndex);
   const pick = el('select', { id: 'eventPick' }, ...opponents.map((o, i) => el('option', { value: i, textContent: `${beaten.has(o[0]) ? '✓ ' : ''}${o[0]} · about ${o[1]} a turn` })));
-  const modes = ['501', '301', '701', ...(live ? ['2027'] : [])];
+  const modes = ['501', '301', '701'];
   const modePick = el('select', { id: 'eventMode' }, ...modes.map(m => el('option', { value: m, textContent: MODES[m][0] })));
   const go = o => startEvent(me.id, o, modePick.value);
   card.replaceChildren(
@@ -1172,6 +1173,19 @@ function renderEvent() {
         el('button', { className: 'primary', textContent: 'Play this opponent', onclick: () => go(opponents[Number(pick.value)]) }),
         el('button', { textContent: 'Random', onclick: () => go(opponents[Math.floor(Math.random() * opponents.length)]) }))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));
+}
+
+// The special game: you against 15 computers, from easy to better than you. Win it for a gold card.
+function startField(id) {
+  const name = nameOf(id), taken = new Set();
+  const names = [];
+  for (const f of FIRST_NAMES) for (const l of LAST_NAMES) names.push(f + ' ' + l);
+  for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+  const rivals = Array.from({ length: 15 }, (_, i) => {
+    const average = computerLevel(name, 0.45 + i * (0.85 / 14)).cpu;   // from about half your average to a third better
+    return { name: names[i], cpu: true, average, spread: spreadFor(average) };
+  });
+  newGame([{ name }, ...rivals], '2027', { event: { field: true }, field: { id } });
 }
 
 function startComputer(id, factor, gameMode = computerMode()) {
@@ -1188,9 +1202,10 @@ function scheduleComputer() {
   clearTimeout(cpuTimer);
   if (showStats || showBadges || showCards || showModes || showShare || showFriends || !computerTurn()) return;
   cpuTimer = setTimeout(() => {
-    const [number, mult] = throwAt(...target(game.players[game.current].score, game.doubleOut), game.vs.spread);
+    const player = game.players[game.current];
+    const [number, mult] = throwAt(...target(player.score, game.doubleOut), player.spread ?? game.vs.spread);
     throwDart(number, mult);
-  }, 900);
+  }, game.field ? 120 : 900);
 }
 
 let wellDoneTimer;
@@ -1321,15 +1336,17 @@ function cardPic(i) {
 }
 const CARD_PRICE = 500, CARD_BUYS_PER_HOUR = 2, HOUR = 3600 * 1000;
 const recentBuys = () => (earned.cardBuys || []).filter(t => Date.now() - t < HOUR);
-function awardCard(bought = false) {
-  const fresh = CARD_NAMES.map((_, i) => i).filter(i => !cardCount(i)), pool = fresh.length ? fresh : CARD_NAMES.map((_, i) => i);
+const GOLD_CARDS = [22, 23, 25, 26];   // Golden Darts, Championship Set, League Trophy, Perfect 180
+function awardCard(kind = 'free', only = null) {
+  const all = only || CARD_NAMES.map((_, i) => i), fresh = all.filter(i => !cardCount(i)), pool = fresh.length ? fresh : all;
   const i = pool[Math.floor(Math.random() * pool.length)];
   earned['card|' + i] = cardCount(i) + 1;
-  if (!bought) earned['cardgame|' + game.date] = i;
+  if (kind !== 'bought') earned['cardgame|' + game.date] = i;
+  document.getElementById('cardWin')?.remove();
   earned.cardLast = i;
   save();
   const win = el('div', { id: 'cardWin', style: 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(3,5,16,.7)', onclick: () => win.remove() },
-    el('div', { style: 'width:min(70vw,300px);text-align:center' }, el('strong', { textContent: bought ? 'You bought a card!' : 'You got a card!', style: 'display:block;font-size:22px;margin-bottom:8px' }), cardPic(i),
+    el('div', { style: 'width:min(70vw,300px);text-align:center' }, el('strong', { textContent: kind === 'gold' ? 'You won a gold card!' : kind === 'bought' ? 'You bought a card!' : 'You got a card!', style: 'display:block;font-size:22px;margin-bottom:8px' }), cardPic(i),
       el('p', { textContent: `${i + 1}. ${CARD_NAMES[i]} · ${cardsOwned()} of ${CARD_NAMES.length} collected` })));
   document.body.append(win);
   setTimeout(() => win.remove(), 6000);
@@ -1349,7 +1366,7 @@ function collectionCard() {
       const fromBonus = Math.min(streak.bonus || 0, CARD_PRICE);   // gift points for use are spent first
       streak.bonus = (streak.bonus || 0) - fromBonus;
       streak.spent = (streak.spent || 0) + (CARD_PRICE - fromBonus);
-      awardCard(true);
+      awardCard('bought');
       update();
     } });
   return el('div', { className: 'card' },
@@ -1364,7 +1381,10 @@ function collectionCard() {
 }
 
 function gameDone() {
-  if (eventToday() && game.winner !== null && !['data', 'autotest'].includes(modeOf(game)) && game.date && earned['cardgame|' + game.date] === undefined) awardCard();
+  if (eventToday() && game.winner !== null && !['data', 'autotest'].includes(modeOf(game)) && game.date && earned['cardgame|' + game.date] === undefined) {
+    if (game.field) awardCard(game.winner === 0 ? 'gold' : 'free', game.winner === 0 ? GOLD_CARDS : null);   // beat all 15 computers: a gold card
+    else awardCard();
+  }
   if (game.event && game.winner === 0) celebrateBadge();   // fireworks for beating an event opponent
   if (game.winner === null || modeOf(game) === 'data' || !game.players.some(countsForStreak)) return;   // typed-in data does not count for the streak
   const grew = extendStreak();
@@ -2300,7 +2320,8 @@ $('rematchBtn').onclick = () => {
   archive();
   const previous = game, vs = game.vs;
   game = null;           // already archived, so don't count it twice
-  if (previous.opponent) startEvent(vs.id, previous.opponent, previous.mode || '501');
+  if (previous.field) startField(previous.field.id);
+  else if (previous.opponent) startEvent(vs.id, previous.opponent, previous.mode || '501');
   else if (vs) startComputer(vs.id, vs.factor, previous.mode || '501');
   else if (previous.match && !matchWinner(previous)) {
     // the next leg: the throw starts with the next player along

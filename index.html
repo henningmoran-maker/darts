@@ -263,6 +263,7 @@
 
   <section id="setup">
     <div id="streakBadge" role="img"><svg viewBox="0 0 64 80" aria-hidden="true"><path fill="#ff6a1a" d="M34 2c3 15 24 24 24 48 0 17-12 28-26 28S6 67 6 51c0-11 6-19 12-25 0 7 3 11 7 12C22 24 28 12 34 2z"/><path fill="#ffc93c" d="M33 34c2 10 15 15 15 28 0 9-7 15-16 15s-15-6-15-15c0-8 5-12 8-17 1 5 3 7 5 7-2-7 0-13 3-18z"/></svg><span id="streakCount"></span></div>
+    <div class="card" id="eventCard" hidden></div>
     <div class="card" id="replayCard" hidden></div>
     <div class="card" id="proMini" hidden></div>
     <div class="card">
@@ -473,7 +474,7 @@ let mode = saved.mode || '501';
 let past = saved.past || [];   // finished games, for all-time statistics
 let practice = saved.practice || { target: '', hits: 0, tries: 0, streak: 0, best: 0 };
 // Older saved games called the computer by a name with a robot icon in it
-for (const g of game ? [...past, game] : past) for (const p of g.players) if (p.cpu) p.name = 'Computer';
+for (const g of game ? [...past, game] : past) for (const p of g.players) if (p.cpu && !g.event) p.name = 'Computer';
 // Games saved before dates were recorded get today's date, the first time they are opened
 for (const g of game ? [...past, game] : past) g.date ||= Date.now();
 const SPANS = { 7: '1 week', 30: '1 month', 61: '2 months', 91: '3 months', 183: '6 months', 365: '1 year', 0: 'all time' };
@@ -740,6 +741,7 @@ function renderReplay() {
 
 function renderSetup() {
   renderProMini();
+  renderEvent();
   renderReplay();
   $('streakCount').textContent = streak.count;
   $('streakBadge').setAttribute('aria-label', `${streak.count} day streak`);
@@ -964,6 +966,31 @@ function renderVsInfo() {
 }
 
 const computerMode = () => isX01({ mode }) ? mode : '501';
+
+/* ---------- New Year's Eve event: all day on 31 December 2026 ----------
+   Play against computer players for double Dart Pro Points and double points for use. */
+const EVENT_DAY = '2026-12-31';
+const eventToday = () => new Date().toLocaleDateString('en-CA') === EVENT_DAY;
+const EVENT_OPPONENTS = [['Mia', 35], ['Jack', 45], ['Sofia', 55], ['Liam', 65], ['Ava', 75], ['Noah', 85]];
+
+function startEvent(id, opponent) {
+  const [name, average] = opponent;
+  newGame([{ name: nameOf(id) }, { name: `${name} (computer)`, cpu: true }], '501',
+    { event: { opponent }, vs: { id, factor: 1, spread: spreadFor(average), average } });
+}
+
+function renderEvent() {
+  const card = $('eventCard');
+  card.hidden = !eventToday();
+  if (card.hidden) return;
+  const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
+  card.replaceChildren(
+    el('h2', { textContent: "🎆 New Year's Eve event" }),
+    el('p', { textContent: 'Play 501 against computer players all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
+    ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name}. Pick an opponent:` }),
+      ...EVENT_OPPONENTS.map(o => el('button', { textContent: `${o[0]} (computer) · about ${o[1]} a turn`, onclick: () => startEvent(me.id, o) }))]
+      : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));
+}
 
 function startComputer(id, factor, gameMode = computerMode()) {
   const name = nameOf(id);
@@ -2022,7 +2049,8 @@ $('rematchBtn').onclick = () => {
   archive();
   const previous = game, vs = game.vs;
   game = null;           // already archived, so don't count it twice
-  if (vs) startComputer(vs.id, vs.factor, previous.mode || '501');
+  if (previous.event && eventToday()) startEvent(vs.id, previous.event.opponent);
+  else if (vs) startComputer(vs.id, vs.factor, previous.mode || '501');
   else if (previous.match && !matchWinner(previous)) {
     // the next leg: the throw starts with the next player along
     const names = previous.players.map(p => ({ name: p.name }));
@@ -4079,13 +4107,16 @@ function levelOf(points, average = 0) {
 // name -> { total, games, wins, turns, ... }
 function proPoints(games) {
   const out = new Map(), bestAverage = new Map(), overall = new Map();
+  let factor = 1;   // 2 for games in the New Year's Eve event
   const add = (name, key, n) => {
     const p = out.get(name) || { total: 0 };
     out.set(name, p);
+    if (n > 0) n *= factor;   // penalties are not doubled
     p[key] = (p[key] || 0) + n;
     p.total += n;
   };
   for (const g of games.filter(g => g.winner !== null).sort((a, b) => (a.date || 0) - (b.date || 0))) {
+    factor = g.event ? 2 : 1;
     g.players.forEach((p, i) => {
       if (p.cpu) return;
       // points scored in the game, divided by 10, times 2
@@ -4117,6 +4148,7 @@ function proPoints(games) {
       bestAverage.set(p.name, Math.max(average, bestAverage.get(p.name) || 0));
     });
   }
+  factor = 1;
   for (const [name, sum] of overall) if (out.has(name)) out.get(name).average = sum.darts >= 27 ? sum.scored / sum.darts * 3 : 0;
   for (const [name, list] of badgesByPlayer(games, () => true)) add(name, 'badges', 50 * list.filter(b => b[1]).length);
   const certs = certificatesEarned(games);
@@ -4153,7 +4185,7 @@ const pointsHeld = (name, total) => Math.max(0, total - (name === myName() ? str
 function shopCard(games) {
   const name = myName();
   const total = name ? proPoints(games).get(name)?.total || 0 : 0;
-  const balance = pointsHeld(name, total), allowed = Math.floor(balance / SPEND_SHARE);
+  const balance = pointsHeld(name, total), allowed = Math.floor(balance / SPEND_SHARE) * (eventToday() ? 2 : 1);
   const full = streak.freezes >= MAX_FREEZES, poor = allowed < FREEZE_PRICE;
   const buy = el('button', { textContent: `Buy a streak freeze · ${FREEZE_PRICE} points`, disabled: full || poor,
     onclick: () => {
@@ -4168,7 +4200,7 @@ function shopCard(games) {
   return el('div', { className: 'card' },
     el('h2', { textContent: 'Shop' }),
     el('p', { textContent: `❄️ Streak freezes held: ${streak.freezes || 0} of ${MAX_FREEZES}` }),
-    el('p', { textContent: name ? `Points for use: ${allowed.toLocaleString()}` : '' }),
+    el('p', { textContent: name ? `Points for use: ${allowed.toLocaleString()}${eventToday() ? '  (doubled today for the New Year\'s Eve event)' : ''}` : '' }),
     el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `Points for use is a fifth of the points you have (${balance.toLocaleString()}).` : ''}` }),
     buy,
     el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${FREEZE_PRICE.toLocaleString()} points for use, which is ${(FREEZE_PRICE * SPEND_SHARE).toLocaleString()} points. You have ${balance.toLocaleString()}.` : 'Spending lowers your points but not your level.' }));

@@ -1302,7 +1302,42 @@ function showFlame() {
   $('flame').hidden = false;
 }
 
+/* ---------- Dart cards: collectable only during the New Year's Eve event, one random card for each game you finish ---------- */
+const CARD_NAMES = ['Dart Board','Standard Darts','Flights','Dart Case','Surround','Dartboard Light','Shafts','Dart Flights (Pattern)','Point Protector','Throw Line','Dart Shirt','Darts Scorer','Practice Board','Dart Trophy','Dart Flights (Extra)','Storage Box','Dart Stand','Winmau Blade','Dart Grip','Dart Barrel','Dart Tool','Dart Chalk','Golden Darts','Championship Set','Dart Board Cabinet','League Trophy','Perfect 180','World Champion','Dart Master','The Ultimate Dart'];
+const CARD_SHEET = [1536, 1024], CARD_COLS = [14, 272, 527, 777, 1027, 1282], CARD_ROWS = [[10, 211], [237, 188], [438, 188], [640, 180], [834, 180]], CARD_W = 244;
+const cardCount = i => earned['card|' + i] || 0;
+const cardsOwned = () => CARD_NAMES.filter((_, i) => cardCount(i)).length;
+function cardPic(i) {
+  const x = CARD_COLS[i % 6], [y, h] = CARD_ROWS[Math.floor(i / 6)], w = CARD_W;
+  return el('div', { style: `aspect-ratio:${w}/${h};background:url(cards.webp) no-repeat;background-size:${CARD_SHEET[0] / w * 100}% auto;background-position:${x / (CARD_SHEET[0] - w) * 100}% ${y / (CARD_SHEET[1] - h) * 100}%;border-radius:8px` });
+}
+function awardCard() {
+  const fresh = CARD_NAMES.map((_, i) => i).filter(i => !cardCount(i)), pool = fresh.length ? fresh : CARD_NAMES.map((_, i) => i);
+  const i = pool[Math.floor(Math.random() * pool.length)];
+  earned['card|' + i] = cardCount(i) + 1;
+  earned['cardgame|' + game.date] = i;
+  earned.cardLast = i;
+  save();
+  const win = el('div', { id: 'cardWin', style: 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(3,5,16,.7)', onclick: () => win.remove() },
+    el('div', { style: 'width:min(70vw,300px);text-align:center' }, el('strong', { textContent: 'You got a card!', style: 'display:block;font-size:22px;margin-bottom:8px' }), cardPic(i),
+      el('p', { textContent: `${i + 1}. ${CARD_NAMES[i]} · ${cardsOwned()} of ${CARD_NAMES.length} collected` })));
+  document.body.append(win);
+  setTimeout(() => win.remove(), 6000);
+  celebrateBadge();
+}
+function collectionCard() {
+  const live = eventToday();
+  if (!live && !cardsOwned()) return el('div', { hidden: true });
+  return el('div', { className: 'card' },
+    el('h2', { textContent: `Dart cards (${cardsOwned()} of ${CARD_NAMES.length})` }),
+    el('p', { className: 'muted', textContent: live ? 'Finish a game today and you get one random card. You can only collect cards during the New Year\'s Eve event, so play as many games as you can!' : 'These cards could only be collected during the New Year\'s Eve event.' }),
+    el('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px' }, ...CARD_NAMES.map((name, i) => cardCount(i)
+      ? el('div', { style: 'text-align:center;font-size:12px' + (earned.cardLast === i && live ? ';outline:2px solid var(--gold);border-radius:8px' : '') }, cardPic(i), el('span', { textContent: `${i + 1}. ${name}${cardCount(i) > 1 ? ' ×' + cardCount(i) : ''}` }))
+      : el('div', { style: 'aspect-ratio:250/190;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:12px', className: 'muted', textContent: `${i + 1}. ?` }))));
+}
+
 function gameDone() {
+  if (eventToday() && game.winner !== null && !['data', 'autotest'].includes(modeOf(game)) && game.date && earned['cardgame|' + game.date] === undefined) awardCard();
   if (game.event && game.winner === 0) celebrateBadge();   // fireworks for beating an event opponent
   if (game.winner === null || modeOf(game) === 'data' || !game.players.some(countsForStreak)) return;   // typed-in data does not count for the streak
   const grew = extendStreak();
@@ -1318,7 +1353,8 @@ function nextTurn(message) {
   while (game.players[game.current].out);
   game.darts = [];
   game.turnStart = game.players[game.current].score;
-  game.message = `${message} It's ${game.players[game.current].name}'s turn.`;
+  // With one player there is no one to hand over to, so leave out whose turn it is
+  game.message = game.players.filter(p => !p.out).length > 1 ? `${message} It's ${game.players[game.current].name}'s turn.` : message;
 }
 
 // Points for darts as they are written: 'T20', 'D5', '7', 'Bull', 'Miss'
@@ -4473,7 +4509,7 @@ function renderBadgeTab() {
   const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
   const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
   filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'earned', 'locked'][i] === badgeFilter)));
-  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), shopCard(game ? [...past, game] : past), el('div', { className: 'card' },
+  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), shopCard(game ? [...past, game] : past), collectionCard(), el('div', { className: 'card' },
     el('h2', { textContent: "Today's challenge" }),
     el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
     el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),

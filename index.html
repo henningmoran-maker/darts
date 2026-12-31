@@ -3229,7 +3229,7 @@ function dartMap() {
 
 const CLIP_SECONDS = 2.5, MOST_CLIPS = 40, FILM_WIDTH = 640, FILM_EVERY = 100;
 // Every good dart and close call is in the video, so its length depends on the game: 4 seconds each for a few, 2.5 for many
-const reelPlan = n => { const each = n <= 4 ? 4 : n <= 8 ? 3 : 2.5; return { each, total: TITLE_SECONDS + n * each }; };
+const reelPlan = n => { const each = n <= 4 ? 4 : n <= 8 ? 3 : 2.5; return { each, total: OPENING + n * each }; };
 const bb = { stream: null };
 // Headlines for the ticker: this game's own news, then true facts about darts and the board
 const DART_FACTS = [
@@ -3261,7 +3261,20 @@ function newsHeadlines(clips) {
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
-const TITLE_SECONDS = 4;   // the title slide at the start of the video
+const TITLE_SECONDS = 4;   // the presenter's slide
+const INTRO_SECONDS = 4;   // the Darts News picture comes first
+const OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
+function drawIntro(ctx, w, h, t) {
+  const picture = film.intro?.naturalWidth ? film.intro : null;
+  ctx.fillStyle = '#04122e';
+  ctx.fillRect(0, 0, w, h);
+  if (!picture) return;
+  const grow = 1 + 0.04 * t, k = Math.max(w / picture.naturalWidth, h / picture.naturalHeight) * grow;
+  const dw = picture.naturalWidth * k, dh = picture.naturalHeight * k;
+  ctx.drawImage(picture, (w - dw) / 2, (h - dh) / 2, dw, dh);   // a slow push in
+  const fade = 1 - Math.min(1, t * 8);
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, w, h); }
+}
 
 // The first four seconds: a made-up news desk, "Darts News", over a faded board
 // The presenter's mouth: the real mouth from the picture, squashed and stretched to follow the letters of the line
@@ -3612,16 +3625,17 @@ async function makeReel() {
   const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
   recorder.start();
   if (track && songs.length && songs.every(Boolean)) {
-    const total = TITLE_SECONDS + each * clips.length;
+    const total = OPENING + each * clips.length;
     if (songs.length === 2 && clips.length > 1) {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
-      const cut = TITLE_SECONDS + Math.ceil(clips.length / 2) * each;
+      const cut = OPENING + Math.ceil(clips.length / 2) * each;
       playSong(sound, track, songs[0], cut + 0.3, { fadeOut: 0.5 });
       playSong(sound, track, songs[1], total - cut, { from: cut });
     } else playSong(sound, track, songs[0], total);
   }
   const started = performance.now();
   film.desk = await loadDesk();
+  film.intro = await loadPicture('intro.webp');
   film.fireworks = eventToday() ? await loadPicture('fireworks.jpg') : null;
   film.ticker = ['DARTS NEWS', ...newsHeadlines(clips)].join('      ●      ');
   // the title slide
@@ -3629,6 +3643,12 @@ async function makeReel() {
   const under = () => firstPicture ? ctx.drawImage(firstPicture, 0, 0, canvas.width, canvas.height) : drawVirtual(ctx, canvas.width, canvas.height, clips[0], 0);
   for (;;) {
     const into = performance.now() - started;
+    if (into >= INTRO_SECONDS * 1000) break;
+    drawIntro(ctx, canvas.width, canvas.height, into / (INTRO_SECONDS * 1000));
+    await new Promise(r => setTimeout(r, 33));
+  }
+  for (;;) {
+    const into = performance.now() - started - INTRO_SECONDS * 1000;
     if (into >= TITLE_SECONDS * 1000) break;
     drawTitle(ctx, canvas.width, canvas.height, into / (TITLE_SECONDS * 1000), under);
     await new Promise(r => setTimeout(r, 33));
@@ -3636,7 +3656,7 @@ async function makeReel() {
   for (const [n, clip] of clips.entries()) {
     const views = [clip.pictures, ...clip.angles].filter(v => v.length);   // other cameras' angles follow this one's
     const images = await Promise.all(views.flat().map(p => createImageBitmap(p)));
-    const from = (TITLE_SECONDS + n * each) * 1000;
+    const from = (OPENING + n * each) * 1000;
     // the dart has landed about two thirds of the way through this camera's own pictures
     const spread = Math.max(1, views.length);
     if (track) effect(sound, track, effectFor(clip.close ? 0 : clip.value), each * 0.65 / spread);
@@ -3677,7 +3697,7 @@ async function makeReel() {
   $('reelSave').hidden = false;
   // phones can hand the file to WhatsApp, Messages, AirDrop and so on; elsewhere save it and attach it
   $('reelShare').hidden = !navigator.canShare?.({ files: [reelFile()] });
-  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(TITLE_SECONDS + clips.length * each)} seconds.`;
+  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(OPENING + clips.length * each)} seconds.`;
   $('reelBtn').disabled = false;
 }
 $('musicPick').value = localStorage.getItem('darts501music') || 'mix';

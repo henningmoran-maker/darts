@@ -1036,7 +1036,7 @@ function startEvent(id, opponent, gameMode = '501') {
     { ...(eventToday() ? { event: { opponent } } : {}), opponent, vs: { id, factor: 1, spread: spreadFor(average), average } });
 }
 
-const untilMidnight = () => { const ms = new Date().setHours(24, 0, 0, 0) - Date.now(); return `${Math.floor(ms / 3600000)}h ${Math.floor(ms % 3600000 / 60000)}m`; };
+const untilMidnight = () => { const ms = new Date().setHours(24, 0, 0, 0) - Date.now(); return `${Math.floor(ms / 3600000)}h ${Math.floor(ms % 3600000 / 60000)}m ${Math.floor(ms % 60000 / 1000)}s`; };
 /* ---------- Midnight: 2027 ---------- */
 const NEW_YEAR = new Date(2027, 0, 1, 0, 0, 0).getTime(), NEW_YEAR_GIFT = 980;
 function newYearCelebration(gift = true) {
@@ -1146,6 +1146,8 @@ function applyTheme() {
   for (const id of ['eventClock', 'nyeClock']) { const t = document.getElementById(id); if (t) t.textContent = untilMidnight(); }
 }
 setInterval(applyTheme, 30000);
+// The countdowns tick every second
+setInterval(() => { for (const id of ['eventClock', 'nyeClock']) { const t = document.getElementById(id); if (t && eventToday()) t.textContent = untilMidnight(); } }, 1000);
 applyTheme();
 
 function renderEvent() {
@@ -1205,7 +1207,7 @@ function scheduleComputer() {
     const player = game.players[game.current];
     const [number, mult] = throwAt(...target(player.score, game.doubleOut), player.spread ?? game.vs.spread);
     throwDart(number, mult);
-  }, game.field ? 120 : 900);
+  }, game.field ? 700 : 900);
 }
 
 let wellDoneTimer;
@@ -1265,8 +1267,18 @@ function earnFreeze(kind, reason) {
 // The person who owns the phone, if they have starred their name; otherwise any player
 const countsForStreak = p => !p.cpu && (!owner() || p.name === owner().name);
 
+// The New Year special lasts at least 10 minutes: until then nobody can finish
+const FIELD_MIN_MS = 10 * 60 * 1000;
+const fieldWaitMs = () => game?.field ? Math.max(0, FIELD_MIN_MS - (Date.now() - game.date)) : 0;
+const fieldWait = () => { const ms = fieldWaitMs(); return ms > 0 ? ` · first finish allowed in ${Math.floor(ms / 60000)}:${String(Math.floor(ms % 60000 / 1000)).padStart(2, '0')}` : ''; };
+setInterval(() => { const t = $('turnTitle'); if (game?.field && t.dataset.base) t.textContent = t.dataset.base + fieldWait(); }, 1000);
+
 function throwDart(number, mult, fromCamera = false) {
   if (game.winner !== null) return;
+  if (fieldWaitMs() > 0 && isX01(game) && game.players[game.current].score - number * mult === 0) {
+    if (game.players[game.current].cpu) { number = 0; mult = 1; }   // a computer misses instead
+    else { popUp('Not yet', 'This game lasts at least 10 minutes, so no one can finish yet'); return; }
+  }
   if (!computerTurn()) history.push(structuredClone(game)); // Undo goes back to your dart
   const player = game.players[game.current];
   const points = number * mult;
@@ -1465,7 +1477,7 @@ function renderGame() {
   const over = game.winner !== null;
   $('msg').textContent = game.message;
   const now = game.players[game.current], playing = modeOf(game);
-  $('turnTitle').textContent = over ? 'Game over' : `${MODES[playing][0]}${game.field ? ' · New Year special' : ''} · ${now.name}'s turn`
+  $('turnTitle').dataset.base = over ? 'Game over' : `${MODES[playing][0]}${game.field ? ' · New Year special' : ''} · ${now.name}'s turn`
     + (playing === 'clock' ? ` · hit ${now.score === 20 ? 'Bull' : now.score + 1}` : '')
     + (playing === 'bobs' ? ` · round ${bobsRound(now)} of 20 · hit D${bobsRound(now)}` : '')
     + (playing === 'halve' ? ` · round ${halveRound(now)} of ${HALVE.length} · hit ${halveName(halveTarget(now))}` : '')
@@ -1474,6 +1486,7 @@ function renderGame() {
     + (playing === 'knockout' ? ` · round ${game.round || 1} · ${game.players.filter(p => !p.out).length} left` : '')
     + (playing === 'quick' ? ` · round ${now.turns + 1} of ${Math.max(game.rounds, now.turns + 1)}` + (game.best === null ? '' : ` · best ${game.best}`) : '')
     + (game.vs ? (game.event || game.opponent ? ` (opponent level: ${game.vs.average.toFixed(0)})` : ` (computer average: ${game.vs.average.toFixed(0)})`) : '');
+  $('turnTitle').textContent = $('turnTitle').dataset.base + fieldWait();
   if (playing === 'bobs') multiplier = 2;   // every number button is the double
   if (playing === 'halve' && halveTarget(now) === 'D') multiplier = 2;
   if (playing === 'halve' && halveTarget(now) === 'T') multiplier = 3;

@@ -975,7 +975,7 @@ const EVENT_OPPONENTS = [['Mia', 35], ['Jack', 45], ['Sofia', 55], ['Liam', 65],
 
 function startEvent(id, opponent) {
   const [name, average] = opponent;
-  newGame([{ name: nameOf(id) }, { name: `${name} (computer)`, cpu: true }], '501',
+  newGame([{ name: nameOf(id) }, { name, cpu: true }], '501',
     { event: { opponent }, vs: { id, factor: 1, spread: spreadFor(average), average } });
 }
 
@@ -986,9 +986,9 @@ function renderEvent() {
   const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
   card.replaceChildren(
     el('h2', { textContent: "🎆 New Year's Eve event" }),
-    el('p', { textContent: 'Play 501 against computer players all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
+    el('p', { textContent: 'Play 501 against the computer players below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
     ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name}. Pick an opponent:` }),
-      ...EVENT_OPPONENTS.map(o => el('button', { textContent: `${o[0]} (computer) · about ${o[1]} a turn`, onclick: () => startEvent(me.id, o) }))]
+      ...EVENT_OPPONENTS.map(o => el('button', { textContent: `${o[0]} · about ${o[1]} a turn`, onclick: () => startEvent(me.id, o) }))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));
 }
 

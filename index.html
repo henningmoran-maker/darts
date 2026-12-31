@@ -1215,7 +1215,7 @@ function renderGame() {
     + (playing === 'shanghai' ? ` · round ${shanghaiRound(now)} of 7 · hit ${shanghaiRound(now)}` : '')
     + (playing === 'knockout' ? ` · round ${game.round || 1} · ${game.players.filter(p => !p.out).length} left` : '')
     + (playing === 'quick' ? ` · round ${now.turns + 1} of ${Math.max(game.rounds, now.turns + 1)}` + (game.best === null ? '' : ` · best ${game.best}`) : '')
-    + (game.vs ? ` (computer average: ${game.vs.average.toFixed(0)})` : '');
+    + (game.vs ? (game.event ? ` (opponent level: ${game.vs.average.toFixed(0)})` : ` (computer average: ${game.vs.average.toFixed(0)})`) : '');
   if (playing === 'bobs') multiplier = 2;   // every number button is the double
   if (playing === 'halve' && halveTarget(now) === 'D') multiplier = 2;
   if (playing === 'halve' && halveTarget(now) === 'T') multiplier = 3;

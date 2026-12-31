@@ -1350,7 +1350,8 @@ function collectionCard() {
     el('h2', { textContent: `Dart cards (${cardsOwned()} of ${CARD_NAMES.length})` }),
     ...(live ? [el('p', { textContent: `Points for use: ${allowed.toLocaleString()}` }), buy,
       el('p', { className: 'muted', textContent: allowed < CARD_PRICE ? `You need ${CARD_PRICE} points for use to buy a card.` : `You can buy up to ${CARD_BUYS_PER_HOUR} cards every hour. Finishing games gives you cards for free.` })] : []),
-    el('p', { className: 'muted', textContent: live ? 'Finish a game today and you get one random card. You can only collect cards during the New Year\'s Eve event, so play as many games as you can!' : 'These cards could only be collected during the New Year\'s Eve event.' }),
+    el('p', { textContent: 'Cards are only collectable during a special event.', style: 'font-weight:700' }),
+    el('p', { className: 'muted', textContent: live ? 'The New Year\'s Eve event is on now. Finish a game to get one random card, or buy one with your points for use. It ends soon, so play as many games as you can!' : 'The New Year\'s Eve event is over, so no more cards can be collected for now. Watch out for the next special event.' }),
     el('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px' }, ...CARD_NAMES.map((name, i) => cardCount(i)
       ? el('div', { style: 'text-align:center;font-size:12px' + (earned.cardLast === i && live ? ';outline:2px solid var(--gold);border-radius:8px' : '') }, cardPic(i), el('span', { textContent: `${i + 1}. ${name}${cardCount(i) > 1 ? ' ×' + cardCount(i) : ''}` }))
       : el('div', { style: 'aspect-ratio:250/190;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:12px', className: 'muted', textContent: `${i + 1}. ?` }))));

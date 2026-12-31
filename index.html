@@ -998,7 +998,19 @@ const computerMode = () => isX01({ mode }) ? mode : '501';
    Play against computer players for double Dart Pro Points and double points for use. */
 const EVENT_DAY = '2026-12-31';
 const eventToday = () => new Date().toLocaleDateString('en-CA') === EVENT_DAY;
-const EVENT_OPPONENTS = [['Mia', 35], ['Jack', 45], ['Sofia', 55], ['Liam', 65], ['Ava', 75], ['Noah', 85]];
+const FIRST_NAMES = ['Mia','Jack','Sofia','Liam','Ava','Noah','Ella','Leo','Zoe','Max','Ruby','Finn','Isla','Ben','Lily','Sam','Evie','Tom','Grace','Joe','Maya','Alex','Nina','Dan','Cara','Ollie','Tess','Ryan','Beth','Luke','Hana','Kai','Rosa','Theo','Faye','Jude','Iris','Ned','Pia','Cal'];
+const LAST_NAMES = ['Smith','Jones','Taylor','Brown','Wilson','Evans','Walker','Wright','Green','Hall','Wood','Clarke','Hughes','Patel','Khan','Ward','Cook','Bell','King','Fox','Shaw','Reid','Hunt','Webb','Lane','Cole','Dean','Ross','Nash','Page'];
+// 150 opponents per level: every name is different, and the skill rises with the level (about 25 to 100 a turn)
+function eventOpponents(levelIndex) {
+  let seed = 1000 + levelIndex * 7919;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pairs = [];
+  for (const f of FIRST_NAMES) for (const l of LAST_NAMES) pairs.push(f + ' ' + l);
+  for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
+  const centre = 25 + levelIndex * 6.8;
+  return pairs.slice(0, 150).map((name, i) => [name, Math.round(Math.max(15, centre - 7 + 14 * i / 149))]);
+}
+const EVENT_OPPONENTS = eventOpponents(0);   // the list for level 1; the card uses the list for your level
 
 function startEvent(id, opponent) {
   const [name, average] = opponent;
@@ -1087,12 +1099,19 @@ function renderEvent() {
   const played = [...past, ...(game ? [game] : [])].filter(g => g.event && g.winner !== null && new Date(g.date).toLocaleDateString('en-CA') === EVENT_DAY);
   const beaten = new Set(played.filter(g => g.winner === 0).map(g => g.event.opponent[0]));
   const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
+  const mine = me && proPoints(game ? [...past, game] : past).get(me.name);
+  const levelIndex = mine ? levelOf(mine.total, mine.average || 0).index : 0;
+  const opponents = eventOpponents(levelIndex);
+  const pick = el('select', { id: 'eventPick' }, ...opponents.map((o, i) => el('option', { value: i, textContent: `${beaten.has(o[0]) ? '✓ ' : ''}${o[0]} · about ${o[1]} a turn` })));
   card.replaceChildren(
     el('h2', { textContent: "🎆 New Year's Eve event" }),
     el('p', { textContent: 'Play 501 against the event opponents below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
-    el('p', { className: 'muted' }, 'The event ends in ', el('strong', { id: 'eventClock', textContent: untilMidnight() }), `. Event games played today: ${played.length}, won: ${played.filter(g => g.winner === 0).length}. Beaten: ${beaten.size} of ${EVENT_OPPONENTS.length}.`),
-    ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name}. Pick an opponent:` }),
-      ...EVENT_OPPONENTS.map(o => el('button', { textContent: `${beaten.has(o[0]) ? '✓ ' : ''}${o[0]} · about ${o[1]} a turn`, onclick: () => startEvent(me.id, o) }))]
+    el('p', { className: 'muted' }, 'The event ends in ', el('strong', { id: 'eventClock', textContent: untilMidnight() }), `. Event games played today: ${played.length}, won: ${played.filter(g => g.winner === 0).length}. Beaten: ${beaten.size} of ${opponents.length}.`),
+    ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name} (level ${levelIndex + 1}: ${LEVELS[levelIndex][1]}). There are ${opponents.length} opponents for your level, easiest first. Pick one:` }),
+      pick,
+      el('div', { className: 'row' },
+        el('button', { className: 'primary', textContent: 'Play this opponent', onclick: () => startEvent(me.id, opponents[Number(pick.value)]) }),
+        el('button', { textContent: 'Random', onclick: () => startEvent(me.id, opponents[Math.floor(Math.random() * opponents.length)]) }))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));
 }
 

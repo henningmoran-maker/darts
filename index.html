@@ -1269,11 +1269,20 @@ function eventExtras(me) {
     ['🏆 Event champion (10 opponents beaten)', rivals.size >= 10],
     ['⭐ Won the 15-computer special', won.some(([g]) => g.event?.field)]
   ];
+  if (goal && progress >= goal[1] && !saved.done) {   // the resolution is kept: celebrate once
+    saved.done = Date.now(); save();
+    setTimeout(() => { popUp('Resolution kept! 🎉', goal[0]); celebrate(); }, 300);
+  }
+  const dayNumber = Math.floor(new Date().setHours(12, 0, 0, 0) / 86400000), fact = DART_FACTS[dayNumber % DART_FACTS.length];
+  const summary = `${me.name} at the Darts New Year event: ${eventGames.length} games, ${won.length} won, ${rivals.size} opponents beaten${hardest ? `, hardest beaten ${hardest[0]}` : ''}.${goal ? ` My 2027 resolution: ${goal[0]} (${progress}/${goal[1]}).` : ''} https://henningmoran-maker.github.io/darts/`;
   return [
+    el('h3', { textContent: 'Dart fact of the day' }),
+    el('p', { className: 'muted', textContent: fact.charAt(0) + fact.slice(1).toLowerCase() }),
     el('h3', { textContent: 'Event table' }),
     el('p', { className: 'muted', textContent: eventGames.length
       ? `Event games: ${eventGames.length}. Won: ${won.length}. Opponents beaten: ${rivals.size}.${hardest ? ` Hardest beaten: ${hardest[0]} (about ${hardest[1]} a turn).` : ''}`
       : 'No event games finished yet. Play one to get on the table.' }),
+    el('button', { textContent: 'Copy my results to share', onclick: () => { navigator.clipboard?.writeText(summary).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } }),
     el('div', { className: 'badges' }, ...chips.map(([text, got]) => el('span', { className: got ? 'got' : '', textContent: text }))),
     el('h3', { textContent: 'My 2027 resolution' }),
     goal

@@ -1267,18 +1267,10 @@ function earnFreeze(kind, reason) {
 // The person who owns the phone, if they have starred their name; otherwise any player
 const countsForStreak = p => !p.cpu && (!owner() || p.name === owner().name);
 
-// The New Year special lasts at least 10 minutes: until then nobody can finish
-const FIELD_MIN_MS = 10 * 60 * 1000;
-const fieldWaitMs = () => game?.field ? Math.max(0, FIELD_MIN_MS - (Date.now() - game.date)) : 0;
-const fieldWait = () => { const ms = fieldWaitMs(); return ms > 0 ? ` · first finish allowed in ${Math.floor(ms / 60000)}:${String(Math.floor(ms % 60000 / 1000)).padStart(2, '0')}` : ''; };
-setInterval(() => { const t = $('turnTitle'); if (game?.field && t.dataset.base) t.textContent = t.dataset.base + fieldWait(); }, 1000);
+const fieldWait = () => '';
 
 function throwDart(number, mult, fromCamera = false) {
   if (game.winner !== null) return;
-  if (fieldWaitMs() > 0 && isX01(game) && game.players[game.current].score - number * mult === 0) {
-    if (game.players[game.current].cpu) { number = 0; mult = 1; }   // a computer misses instead
-    else { popUp('Not yet', 'This game lasts at least 10 minutes, so no one can finish yet'); return; }
-  }
   if (!computerTurn()) history.push(structuredClone(game)); // Undo goes back to your dart
   const player = game.players[game.current];
   const points = number * mult;

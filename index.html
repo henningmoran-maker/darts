@@ -34,13 +34,19 @@
   #nyeSky .burst { width:6px; height:6px; opacity:0; animation:burst 4.5s ease-out infinite; }
   @keyframes twinkle { 0%,100% { opacity:.15; transform:scale(1); } 50% { opacity:1; transform:scale(1.8); } }
   @keyframes burst { 0% { opacity:0; transform:scale(.2); box-shadow:0 0 0 0 currentColor; } 8% { opacity:1; } 100% { opacity:0; transform:scale(9); box-shadow:0 0 0 2px currentColor, 0 -10px 0 1px currentColor, 0 10px 0 1px currentColor, 10px 0 0 1px currentColor, -10px 0 0 1px currentColor, 7px 7px 0 1px currentColor, -7px 7px 0 1px currentColor, 7px -7px 0 1px currentColor, -7px -7px 0 1px currentColor; } }
-  #newYear { position:fixed; inset:0; z-index:100000; background:rgba(3,5,16,.92); display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; overflow:hidden; }
+  #newYear { position:fixed; inset:0; z-index:100000; background:rgba(3,5,16,.55); display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; overflow:hidden; }
   #newYear .box { position:relative; z-index:2; max-width:460px; }
   #newYear h2 { font-size:34px; margin:0 0 12px; background:linear-gradient(90deg,#ffd25e,#fff6c9,#ff9db1,#ffd25e); background-size:300% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shimmer 3s linear infinite; }
   #newYear p { font-size:18px; }
   #newYear .big { position:absolute; width:8px; height:8px; border-radius:50%; opacity:0; animation:bigburst 2.4s ease-out infinite; }
   @keyframes bigburst { 0% { opacity:0; transform:scale(.2); box-shadow:0 0 0 0 currentColor; } 10% { opacity:1; } 100% { opacity:0; transform:scale(16); box-shadow:0 0 0 2px currentColor, 0 -10px 0 1px currentColor, 0 10px 0 1px currentColor, 10px 0 0 1px currentColor, -10px 0 0 1px currentColor, 7px 7px 0 1px currentColor, -7px 7px 0 1px currentColor, 7px -7px 0 1px currentColor, -7px -7px 0 1px currentColor; } }
   @media (prefers-reduced-motion: reduce) { #newYear .big, #newYear h2 { animation:none !important; } }
+  #nyVideo { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; opacity:.7; background:#000; }
+  body.nyv main { position:relative; z-index:1; }
+  #nyWatch { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; z-index:20; }
+  body.watching #nyVideo { z-index:100001; opacity:1; object-fit:contain; }
+  body.watching #nyWatch { z-index:100002; }
+  body.watching #newYear { display:none; }
   @keyframes shimmer { to { background-position:300% 0; } }
   @media (prefers-reduced-motion: reduce) { #nyeSky i, body.nye h1 { animation:none !important; } }
   * { box-sizing:border-box; }
@@ -1035,14 +1041,43 @@ function newYearCelebration(gift = true) {
       el('h2', { textContent: '🎆 HAPPY NEW YEAR 2027! 🎆' }),
       el('p', { textContent: 'It is 2027! Thank you for playing darts with us this year.' }),
       el('p', { textContent: gift ? `You were here at midnight, so you get ${NEW_YEAR_GIFT} points for use. Spend them in the Shop on the Badges tab. They do not change your level.` : '' }),
-      el('button', { className: 'primary', textContent: 'Happy New Year!', onclick: () => document.getElementById('newYear')?.remove() })));
+      el('button', { className: 'primary', textContent: 'Happy New Year!', onclick: () => document.getElementById('newYear')?.remove() }),
+      el('button', { textContent: '🎆 Watch the whole fireworks', style: 'margin-top:8px;width:100%', onclick: () => watchFireworks(true) })));
   document.body.append(overlay);
+  showFireworksVideo();
   for (let i = 0; i < 3; i++) setTimeout(() => celebrateBadge(), i * 900);
   if (document.getElementById('shopBonus')) update();
 }
+/* The fireworks clip (Wikimedia Commons, Valdosta fireworks finale). It starts by itself from midnight and plays quietly behind the app for the whole of 1 January. */
+const NY_CLIP = 'https://upload.wikimedia.org/wikipedia/commons/d/d8/Valdosta_Fireworks_finale_July_4_2026.webm', NY_CLIP_START = 68;
+function showFireworksVideo() {
+  if (document.getElementById('nyVideo')) return;
+  const video = el('video', { id: 'nyVideo', muted: true, autoplay: true, playsInline: true, preload: 'auto' });
+  video.muted = true;
+  video.setAttribute('playsinline', '');
+  video.src = NY_CLIP + '#t=' + NY_CLIP_START;
+  video.addEventListener('ended', () => { video.currentTime = NY_CLIP_START; video.play().catch(() => {}); });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+  document.body.prepend(video);
+  document.body.classList.add('nyv');
+  document.body.append(el('button', { id: 'nyWatch', textContent: '🎆 Watch the fireworks', onclick: () => watchFireworks(!document.body.classList.contains('watching')) }));
+}
+// Full screen, with sound and controls, and nothing in the way. Press the button again to go back.
+function watchFireworks(on) {
+  showFireworksVideo();
+  const video = document.getElementById('nyVideo'), button = document.getElementById('nyWatch');
+  document.getElementById('newYear')?.remove();
+  document.body.classList.toggle('watching', on);
+  video.muted = !on;
+  video.controls = on;
+  button.textContent = on ? '✕ Back to the app' : '🎆 Watch the fireworks';
+  if (on) { video.currentTime = NY_CLIP_START; video.play().catch(() => { video.muted = true; video.play().catch(() => {}); }); }
+}
+
 // Checked every second while the app is open, and again when it comes back to the front
 function checkNewYear() {
   const late = Date.now() - NEW_YEAR;
+  if (late >= 0 && late < 24 * 3600 * 1000) showFireworksVideo();
   if (late >= 0 && late < 10 * 60 * 1000 && !earned.newyear2027) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
 }
 setInterval(checkNewYear, 1000);

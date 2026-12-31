@@ -263,6 +263,7 @@
 
   <section id="setup">
     <div id="streakBadge" role="img"><svg viewBox="0 0 64 80" aria-hidden="true"><path fill="#ff6a1a" d="M34 2c3 15 24 24 24 48 0 17-12 28-26 28S6 67 6 51c0-11 6-19 12-25 0 7 3 11 7 12C22 24 28 12 34 2z"/><path fill="#ffc93c" d="M33 34c2 10 15 15 15 28 0 9-7 15-16 15s-15-6-15-15c0-8 5-12 8-17 1 5 3 7 5 7-2-7 0-13 3-18z"/></svg><span id="streakCount"></span></div>
+    <div class="card" id="replayCard" hidden></div>
     <div class="card" id="proMini" hidden></div>
     <div class="card">
       <h2>Add players</h2>
@@ -441,6 +442,7 @@
         <p class="muted">Your phone or browser turns your voice into text, and may send the sound to its maker to do it.</p>
       </div>
       <div class="pad" id="pad"></div>
+      <p class="muted" id="keyHint" hidden>Keyboard: type a number and press Enter · D double · T triple · M miss · B bull · U undo</p>
       <div class="mods">
         <button id="dblBtn">D (double)</button>
         <button id="tplBtn">T (triple)</button>
@@ -723,8 +725,22 @@ function renderProMini() {
       el('button', { textContent: 'Copy my level', onclick: () => { navigator.clipboard?.writeText(`${who} is a ${level.name} (level ${level.index + 1}) with ${pointsHeld(who, mine.total).toLocaleString()} Dart Pro Points. https://moranlutz-png.github.io/darts/`).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } })));
 }
 
+// One tap to play the last finished game again with the same people
+function renderReplay() {
+  const card = $('replayCard'), last = [...past].reverse().find(g => !g.vs && MODES[modeOf(g)] && modeOf(g) !== 'knockout');
+  const names = last?.players.map(p => p.name) || [];
+  if (!last || !names.length || !names.every(n => roster.some(r => r.name === n))) { card.hidden = true; return; }
+  card.hidden = false;
+  card.replaceChildren(el('h2', { textContent: 'Play again' }),
+    el('button', { className: 'primary', textContent: `${MODES[modeOf(last)][0]} with ${names.join(', ')}`, onclick: () => {
+      if (modeOf(last) === 'quick') startQuick(names, last.rounds);
+      else newGame(names.map(name => ({ name })), modeOf(last));
+    } }));
+}
+
 function renderSetup() {
   renderProMini();
+  renderReplay();
   $('streakCount').textContent = streak.count;
   $('streakBadge').setAttribute('aria-label', `${streak.count} day streak`);
   for (const box of document.querySelectorAll('.opt-cam')) box.checked = autocount;
@@ -1046,6 +1062,7 @@ function throwDart(number, mult, fromCamera = false) {
   }
   if (!player.cpu && game.darts.length === 3 && turnScore === 180 && !bust) {
     popUp('180!', `${player.name} hit the maximum`);
+    celebrateBadge();
     navigator.vibrate?.([120, 60, 120, 60, 300]);
   }
   game.message = '';
@@ -1199,6 +1216,7 @@ function renderGame() {
   renderAdvice();
   renderResults();
   renderExtras();
+  $('keyHint').hidden = !matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
 // When someone wins, the results replace the scoreboard and throwing buttons
@@ -4180,6 +4198,18 @@ function proCard(games) {
     el('p', { className: 'muted', style: 'font-size:12px;margin-top:10px', textContent: 'Disclaimer: This is just an estimate and does not actually give you special status.' }));
 }
 
+// The last 28 days: gold where a game was finished
+function streakCalendar() {
+  const played = new Set([...past, ...(game && game.winner !== null ? [game] : [])].filter(g => g.date && modeOf(g) !== 'data').map(g => dayNumber(new Date(g.date))));
+  const today = dayNumber();
+  const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:6px 0 10px' },
+    ...Array.from({ length: 28 }, (_, i) => today - 27 + i).map(d => el('i', { title: new Date(d * 86400000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+      style: `display:block;aspect-ratio:1;border-radius:4px;background:${played.has(d) ? 'var(--gold)' : 'rgba(255,255,255,.12)'}${d === today ? ';outline:2px solid #fff' : ''}` })));
+  grid.setAttribute('role', 'img');
+  grid.setAttribute('aria-label', 'Days played in the last four weeks');
+  return grid;
+}
+
 let badgeFilter = 'all';
 const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const PROGRESS = {
@@ -4228,6 +4258,7 @@ function renderBadgeTab() {
     el('p', { className: 'muted', textContent: `${daily.count} of ${daily.target} today. Challenges completed so far: ${completed}. Tomorrow: ${DAILY[(dayNumber() + 1) % DAILY.length][0]}.` })),
     el('div', { className: 'card' },
       el('h2', { textContent: 'Daily streak' }),
+      streakCalendar(),
       el('p', { textContent: `🔥 ${streak.count} day${streak.count === 1 ? '' : 's'} now · best ${Math.max(streak.best || 0, streak.count)} · ❄️ ${streak.freezes || 0} of ${MAX_FREEZES} freezes` })),
     ...(almost.length ? [el('div', { className: 'card' },
       el('h2', { textContent: 'Almost there' }),
@@ -4413,8 +4444,8 @@ function renderStats() {
         wins.set(key, row);
       });
     }
-    parts.push(table('Wins by game mode', ['Player', 'Mode', 'Games', 'Wins'],
-      [...wins.values()].filter(row => shown(row[0])).sort((a, b) => a[0].localeCompare(b[0]))));
+    parts.push(table('Wins by game mode', ['Player', 'Mode', 'Games', 'Wins', 'Win %'],
+      [...wins.values()].filter(row => shown(row[0])).sort((a, b) => a[0].localeCompare(b[0])).map(r => [...r, r[2] ? Math.round(r[3] / r[2] * 100) + '%' : '–'])));
     const reset = el('button', { textContent: 'Clear all-time statistics' });
     reset.onclick = () => {
       if (!confirm('Delete the statistics for all finished games?')) return;

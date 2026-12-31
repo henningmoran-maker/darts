@@ -718,7 +718,9 @@ function renderProMini() {
     el('div', { className: 'dots', title: 'All 12 levels' }, ...LEVELS.map((l, i) => el('i', { className: (i <= level.index ? 'reached ' : '') + (i === level.index ? 'you' : ''), title: l[1] }))),
     el('div', { className: 'bar' }, el('i', { style: `width:${level.next ? Math.min(100, (mine.total - level.from) / span * 100) : 100}%` })),
     el('p', { className: 'muted', textContent: level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} average.` : level.next ? `${(level.next[0] - mine.total).toLocaleString()} more points for ${level.next[1]}.` : 'Top level reached.' }),
-    el('button', { textContent: 'See all levels', onclick: () => showTab('badges') }));
+    el('div', { className: 'row' },
+      el('button', { textContent: 'See all levels', onclick: () => showTab('badges') }),
+      el('button', { textContent: 'Copy my level', onclick: () => { navigator.clipboard?.writeText(`${who} is a ${level.name} (level ${level.index + 1}) with ${pointsHeld(who, mine.total).toLocaleString()} Dart Pro Points. https://moranlutz-png.github.io/darts/`).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } })));
 }
 
 function renderSetup() {
@@ -1200,6 +1202,28 @@ function renderGame() {
 }
 
 // When someone wins, the results replace the scoreboard and throwing buttons
+/* ---------- Keyboard: type a number and press Enter, D double, T triple, M miss, B bull, U undo ---------- */
+let typed = '', typedTimer;
+addEventListener('keydown', e => {
+  if (!game || game.winner !== null || $('game').hidden || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const key = e.key.toLowerCase(), press = id => { if (!$(id).disabled) $(id).click(); };
+  const throwTyped = () => {
+    clearTimeout(typedTimer);
+    const n = Number(typed); typed = '';
+    const button = [...$('pad').children].find(b => Number(b.dataset.n) === n);
+    if (button && !button.disabled) button.click();
+  };
+  if (/^[0-9]$/.test(key)) { typed += key; clearTimeout(typedTimer); typedTimer = setTimeout(throwTyped, typed.length >= 2 ? 0 : 900); if (typed.length >= 2) throwTyped(); }
+  else if (key === 'enter') { if (typed) throwTyped(); }
+  else if (key === 'd') press('dblBtn');
+  else if (key === 't') press('tplBtn');
+  else if (key === 'm') press('missBtn');
+  else if (key === 'u') press('undoBtn');
+  else if (key === 'b') { const bull = [...$('pad').children].find(b => b.dataset.n === '25'); if (bull && !bull.disabled) { multiplier = 2; renderGame(); [...$('pad').children].find(b => b.dataset.n === '25').click(); } }
+  else return;
+  e.preventDefault();
+});
+
 /* ---------- Add data, and the autocounter test ---------- */
 const dartName = d => d.number === 0 ? 'Miss' : d.number === 50 ? 'Bull' : (d.mult === 3 ? 'T' : d.mult === 2 ? 'D' : '') + d.number;
 
@@ -1279,6 +1303,38 @@ function weekCard(games) {
     )),
     el('label', { className: 'muted' }, 'Weekly goal ', goal),
     el('div', { style: 'margin-top:10px' }, csv))];
+}
+
+// Everything added up, and which days you play
+function lifetimeCards(games) {
+  const done = games.filter(g => g.winner !== null);
+  const t = { games: 0, darts: 0, points: 0, max: 0, tons: 0, trebles: 0, doubles: 0, bulls: 0, misses: 0 };
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  for (const g of done) {
+    const mine = g.players.map((p, i) => [p, i]).filter(([p]) => !p.cpu && shown(p.name));
+    if (!mine.length) continue;
+    t.games++;
+    days[((g.date ? new Date(g.date).getDay() : 0) + 6) % 7]++;
+    for (const [, i] of mine) {
+      const log = (g.log || []).filter(d => d.p === i);
+      t.darts += log.length;
+      t.points += log.reduce((sum, d) => sum + d.number * d.mult, 0);
+      t.trebles += log.filter(d => d.mult === 3).length;
+      t.doubles += log.filter(d => d.mult === 2).length;
+      t.bulls += log.filter(d => d.number === 50 || d.number === 25).length;
+      t.misses += log.filter(d => d.number === 0).length;
+      if (isX01(g)) for (const turn of turnsOf(g, i).filter(Boolean)) {
+        if (turn.bust) continue;
+        if (turn.scored === 180) t.max++;
+        if (turn.scored >= 100) t.tons++;
+      }
+    }
+  }
+  if (!t.games) return [];
+  const N = n => n.toLocaleString();
+  return [table('Lifetime totals', ['', 'Total'], [['Games finished', N(t.games)], ['Darts thrown', N(t.darts)], ['Points scored', N(t.points)],
+      ['Turns of 100 or more', N(t.tons)], ['180s', N(t.max)], ['Trebles', N(t.trebles)], ['Doubles', N(t.doubles)], ['Bull hits', N(t.bulls)], ['Misses', N(t.misses)]]),
+    table('Games by day of the week', ['Day', 'Games'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => [d, days[i]]))];
 }
 
 function dataTable(games) {
@@ -4158,6 +4214,9 @@ function renderBadgeTab() {
   const streaks = STREAK_BADGES.map(n => tile(`${n} day streak`, `Finish a full game on ${n} days in a row.` + (days >= n ? '' : ` ${days} of ${n} so far.`), days >= n ? [earned[`|${n} day streak`] ? `Earned · ${when(earned[`|${n} day streak`])}` : 'Earned'] : [], '', streakArt(n), days >= n && Date.now() - (earned[`|${n} day streak`] || 0) < 86400000));
   const hide = t => badgeFilter === 'earned' ? t.classList.contains('locked') : badgeFilter === 'locked' ? !t.classList.contains('locked') : false;
   const done = tiles.filter(t => !t.classList.contains('locked')).length + streaks.filter(t => !t.classList.contains('locked')).length;
+  const almost = BADGE_INFO.map(([title]) => title).filter(title => PROGRESS[title] && ![...players].some(([, list]) => list.some(b => b[0] === title && b[1])))
+    .flatMap(title => { const [read, goal, unit] = PROGRESS[title]; const top = [...players].map(([name, list]) => [name, Math.min(goal, read(list.stats))]).sort((a, b) => b[1] - a[1])[0]; return top && top[1] > 0 ? [[title, top[0], top[1], goal, unit]] : []; })
+    .sort((a, b) => b[2] / b[3] - a[2] / a[3]).slice(0, 3);
   const daily = dailyToday(game ? [...past, game] : past);
   const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
   const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
@@ -4166,7 +4225,15 @@ function renderBadgeTab() {
     el('h2', { textContent: "Today's challenge" }),
     el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
     el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),
-    el('p', { className: 'muted', textContent: `${daily.count} of ${daily.target} today. Challenges completed so far: ${completed}.` })),
+    el('p', { className: 'muted', textContent: `${daily.count} of ${daily.target} today. Challenges completed so far: ${completed}. Tomorrow: ${DAILY[(dayNumber() + 1) % DAILY.length][0]}.` })),
+    el('div', { className: 'card' },
+      el('h2', { textContent: 'Daily streak' }),
+      el('p', { textContent: `🔥 ${streak.count} day${streak.count === 1 ? '' : 's'} now · best ${Math.max(streak.best || 0, streak.count)} · ❄️ ${streak.freezes || 0} of ${MAX_FREEZES} freezes` })),
+    ...(almost.length ? [el('div', { className: 'card' },
+      el('h2', { textContent: 'Almost there' }),
+      ...almost.map(([title, who, now, goal, unit]) => el('div', {},
+        el('strong', { textContent: title }), el('span', { className: 'muted', textContent: ` ${who}: ${now} of ${goal} ${unit}` }),
+        el('div', { className: 'bar' }, el('i', { style: `width:${now / goal * 100}%` })))))] : []),
     el('div', { className: 'card' },
     el('h2', { textContent: 'Badges' }),
     el('p', { className: 'muted', textContent: `${done} of ${BADGE_INFO.length + STREAK_BADGES.length} earned. Faded ones are still to get.` }),
@@ -4194,19 +4261,24 @@ function renderBadgeTab() {
 }
 
 // Every finished game, newest first
-let historyAll = false;
+let historyAll = false, historyMode = 'all';
 function gameHistory(games) {
-  const list = games.filter(g => g.winner !== null && g.players.some(p => shown(p.name))).sort((a, b) => (b.date || 0) - (a.date || 0));
-  if (!list.length) return [];
+  const every = games.filter(g => g.winner !== null && g.players.some(p => shown(p.name))).sort((a, b) => (b.date || 0) - (a.date || 0));
+  if (!every.length) return [];
+  const list = historyMode === 'all' ? every : every.filter(g => modeOf(g) === historyMode);
+  const modes = el('select', {}, el('option', { value: 'all', textContent: 'All games' }),
+    ...[...new Set(every.map(modeOf))].map(m => el('option', { value: m, textContent: MODES[m]?.[0] || m, selected: m === historyMode })));
+  modes.onchange = () => { historyMode = modes.value; historyAll = false; update(); };
   const rows = (historyAll ? list : list.slice(0, 15)).map(g => {
     const x01 = isX01(g);
     const players = g.players.map((p, i) => {
       const avg = x01 ? totals([[g, i]]).average : null;
       return `${g.winner === i && modeOf(g) !== 'data' ? '🏆 ' : ''}${p.name}${avg && avg !== '–' ? ` (avg ${avg})` : ''}`;
     }).join(' vs ');
-    return [g.date ? new Date(g.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', MODES[modeOf(g)]?.[0] || modeOf(g), players];
+    const best = x01 ? Math.max(0, ...g.players.flatMap((_, i) => turnsOf(g, i).filter(t => t && !t.bust).map(t => t.scored))) : 0;
+    return [g.date ? new Date(g.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', MODES[modeOf(g)]?.[0] || modeOf(g), players, best || '–'];
   });
-  return [table('Game history', ['Date', 'Game', 'Players'], rows),
+  return [el('label', { className: 'muted' }, 'Show ', modes), table('Game history', ['Date', 'Game', 'Players', 'Best turn'], rows),
     ...(list.length > 15 ? [el('button', { textContent: historyAll ? 'Show fewer games' : `Show all ${list.length} games`, onclick: () => { historyAll = !historyAll; update(); } })] : [])];
 }
 
@@ -4241,6 +4313,7 @@ function records(games) {
       if (!isX01(g)) return;
       const turns = turnsOf(g, i).filter(Boolean);
       for (const t of turns) if (!t.bust) keep(r, 'turn', t.scored);
+      keep(r, 'max180', turns.filter(t => !t.bust && t.scored === 180).length);
       if (g.winner !== i || !turns.length) return;
       keep(r, 'checkout', turns[turns.length - 1].scored);
       if (modeOf(g) === '501') keep(r, 'darts', turns.reduce((sum, t) => sum + t.darts, 0), true);
@@ -4250,8 +4323,8 @@ function records(games) {
     if (best.has(name)) best.get(name).average = Math.max(...entries.map(e => e.average)).toFixed(1);
   }
   if (!best.size) return [];
-  return [table('Personal records', ['Player', 'Best turn', 'Top checkout', 'Fewest darts (501)', 'Best game average', "Bob's 27", 'Longest win run', 'Darts thrown'],
-    [...best].map(([name, r]) => [name, ...['turn', 'checkout', 'darts', 'average', 'bobs', 'run', 'thrown'].map(k => r[k] ?? '–')]))];
+  return [table('Personal records', ['Player', 'Best turn', 'Top checkout', 'Fewest darts (501)', 'Best game average', "Bob's 27", 'Longest win run', 'Darts thrown', 'Most 180s in a game'],
+    [...best].map(([name, r]) => [name, ...['turn', 'checkout', 'darts', 'average', 'bobs', 'run', 'thrown', 'max180'].map(k => r[k] ?? '–')]))];
 }
 
 function renderStats() {
@@ -4290,7 +4363,7 @@ function renderStats() {
     return [name, ...[100, 140, 180].map(n => scores.filter(x => x >= n).length)];
   });
   if (big.length) parts.push(table('Big turns (301 / 501 / 701)', ['Player', '100+', '140+', '180'], big));
-  parts.push(...boards(everyGame), ...dataTable(everyGame), ...records(everyGame), ...gameHistory(everyGame), ...badges(everyGame));
+  parts.push(...boards(everyGame), ...lifetimeCards(everyGame), ...dataTable(everyGame), ...records(everyGame), ...gameHistory(everyGame), ...badges(everyGame));
 
   // Head-to-head: games two people both played, and who finished ahead as the winner
   const duels = new Map();

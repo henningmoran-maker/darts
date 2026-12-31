@@ -161,6 +161,8 @@
   #boardPlayers.many .sc { font-size:clamp(30px,6vw,110px); }
   .bp .mk { font-size:clamp(14px,1.8vw,28px); margin:1vmin 0; white-space:pre-wrap; }
   .bp .sub { color:var(--muted); font-size:clamp(13px,1.8vw,28px); }
+  .bp .sub2 { color:var(--gold); font-size:clamp(12px,1.5vw,24px); margin-top:.8vmin; }
+  #boardPlayers.many .sub2 { font-size:clamp(10px,1.1vw,18px); }
   #boardDarts { display:flex; justify-content:center; gap:2vmin; }
   #boardDarts div { min-width:12vw; text-align:center; font-size:clamp(24px,5vw,80px); font-weight:800; background:var(--card); border:1px solid var(--line); border-radius:2vmin; padding:1vmin 2vmin; }
   .bmsg { text-align:center; font-size:clamp(18px,2.8vw,44px); margin:0; }
@@ -5362,6 +5364,21 @@ function update() {
 const board = { peer: null, viewers: [], here: false };
 const scoreText = p => p.out ? 'Out' : modeOf(game) !== 'clock' ? p.score : p.score === 21 ? 'Done' : p.score === 20 ? 'Bull' : p.score + 1;
 
+// The extra numbers shown under each player: best turn, 100+ turns, 180s, darts thrown and doubles/trebles hit
+function boardStats(i) {
+  try {
+    const turns = turnsOf(game, i).filter(Boolean).filter(t => !t.bust), log = (game.log || []).filter(d => d.p === i);
+    return {
+      best: Math.max(0, ...turns.map(t => t.scored || 0)) || '',
+      tons: turns.filter(t => t.scored >= 100).length,
+      max: turns.filter(t => t.scored === 180).length,
+      thrown: log.length,
+      trebles: log.filter(d => d.mult === 3).length,
+      doubles: log.filter(d => d.mult === 2 && d.number > 0).length
+    };
+  } catch { return {}; }
+}
+
 function boardSnapshot() {
   if (!game) return null;
   const m = modeOf(game);
@@ -5369,7 +5386,7 @@ function boardSnapshot() {
     title: $('turnTitle').dataset.base || '', msg: game.message || '', over: game.winner !== null,
     darts: [0, 1, 2].map(i => game.darts[i] || '–'),
     players: game.players.map((p, i) => ({
-      name: p.name, score: scoreText(p), last: p.last || '', avg: averageNow(i) || '',
+      name: p.name, score: scoreText(p), last: p.last || '', avg: averageNow(i) || '', ...boardStats(i),
       active: i === game.current, winner: game.winner === i,
       marks: m === 'cricket' ? CRICKET.map(n => [n === 25 ? 'Bull' : n, p.marks?.[n] || 0]) : null
     }))
@@ -5391,7 +5408,14 @@ function drawBoard(snap) {
       el('div', { className: 'nm', textContent: text(p.name, 30) }),
       el('div', { className: 'sc', textContent: text(p.score, 8) }),
       ...(Array.isArray(p.marks) ? [el('div', { className: 'mk', textContent: p.marks.slice(0, 7).map(([n, k]) => text(n, 4) + ' ' + (['·', '/', 'X', '✓'][k] || '·')).join('   ') })] : []),
-      el('div', { className: 'sub', textContent: [p.last ? 'Last turn: ' + text(p.last, 12) : '', p.avg ? 'Average ' + text(p.avg, 8) : ''].filter(Boolean).join(' · ') })))),
+      el('div', { className: 'sub', textContent: [p.last ? 'Last turn: ' + text(p.last, 12) : '', p.avg ? 'Average ' + text(p.avg, 8) : ''].filter(Boolean).join(' · ') }),
+      ...(p.thrown ? [el('div', { className: 'sub2', textContent: [
+        p.best ? 'Best turn ' + text(p.best, 5) : '',
+        Number(p.tons) ? text(p.tons, 4) + ' × 100+' : '',
+        Number(p.max) ? text(p.max, 4) + ' × 180' : '',
+        text(p.thrown, 5) + (Number(p.thrown) === 1 ? ' dart' : ' darts'),
+        Number(p.trebles) ? text(p.trebles, 4) + (Number(p.trebles) === 1 ? ' treble' : ' trebles') : '',
+        Number(p.doubles) ? text(p.doubles, 4) + (Number(p.doubles) === 1 ? ' double' : ' doubles') : ''].filter(Boolean).join(' · ') })] : [])))),
     el('div', { id: 'boardDarts' }, ...[0, 1, 2].map(i => el('div', { textContent: text(snap.darts?.[i] ?? '–', 8) }))),
     el('p', { className: 'bmsg', textContent: text(snap.msg, 200) }));
 }

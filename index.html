@@ -1529,12 +1529,15 @@ function weekCard(games) {
 function lifetimeCards(games) {
   const done = games.filter(g => g.winner !== null);
   const t = { games: 0, darts: 0, points: 0, max: 0, tons: 0, trebles: 0, doubles: 0, bulls: 0, misses: 0 };
-  const days = [0, 0, 0, 0, 0, 0, 0];
+  const days = [0, 0, 0, 0, 0, 0, 0], parts = [0, 0, 0, 0], hits = {}, doubleHits = {};
+  t.busts = 0;
   for (const g of done) {
     const mine = g.players.map((p, i) => [p, i]).filter(([p]) => !p.cpu && shown(p.name));
     if (!mine.length) continue;
     t.games++;
     days[((g.date ? new Date(g.date).getDay() : 0) + 6) % 7]++;
+    const hour = g.date ? new Date(g.date).getHours() : 12;
+    parts[hour < 6 ? 3 : hour < 12 ? 0 : hour < 18 ? 1 : 2]++;
     for (const [, i] of mine) {
       const log = (g.log || []).filter(d => d.p === i);
       t.darts += log.length;
@@ -1543,6 +1546,11 @@ function lifetimeCards(games) {
       t.doubles += log.filter(d => d.mult === 2).length;
       t.bulls += log.filter(d => d.number === 50 || d.number === 25).length;
       t.misses += log.filter(d => d.number === 0).length;
+      for (const d of log) {
+        if (d.number > 0) hits[d.number === 50 ? 'Bull' : d.number] = (hits[d.number === 50 ? 'Bull' : d.number] || 0) + 1;
+        if (d.mult === 2 && d.number > 0) doubleHits[d.number === 50 ? 'Bull' : 'D' + d.number] = (doubleHits[d.number === 50 ? 'Bull' : 'D' + d.number] || 0) + 1;
+      }
+      t.busts += log.filter(d => d.bust).length ? new Set(log.filter(d => d.bust).map(d => d.turn)).size : 0;
       if (isX01(g)) for (const turn of turnsOf(g, i).filter(Boolean)) {
         if (turn.bust) continue;
         if (turn.scored === 180) t.max++;
@@ -1552,8 +1560,13 @@ function lifetimeCards(games) {
   }
   if (!t.games) return [];
   const N = n => n.toLocaleString();
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
+  const favourite = top(hits), favouriteDouble = top(doubleHits);
   return [table('Lifetime totals', ['', 'Total'], [['Games finished', N(t.games)], ['Darts thrown', N(t.darts)], ['Points scored', N(t.points)],
-      ['Turns of 100 or more', N(t.tons)], ['180s', N(t.max)], ['Trebles', N(t.trebles)], ['Doubles', N(t.doubles)], ['Bull hits', N(t.bulls)], ['Misses', N(t.misses)]]),
+      ['Turns of 100 or more', N(t.tons)], ['180s', N(t.max)], ['Trebles', N(t.trebles)], ['Doubles', N(t.doubles)], ['Bull hits', N(t.bulls)], ['Misses', N(t.misses)], ['Busts', N(t.busts)],
+      ['Points per dart', t.darts ? (t.points / t.darts).toFixed(1) : '–'],
+      ['Most-hit number', favourite ? `${favourite[0]} (${N(favourite[1])} darts)` : '–'], ['Favourite double', favouriteDouble ? `${favouriteDouble[0]} (${N(favouriteDouble[1])} darts)` : '–']]),
+    table('Games by time of day', ['Time', 'Games'], [['Morning (6am to noon)', parts[0]], ['Afternoon (noon to 6pm)', parts[1]], ['Evening (6pm to midnight)', parts[2]], ['Night (midnight to 6am)', parts[3]]]),
     table('Games by day of the week', ['Day', 'Games'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => [d, days[i]]))];
 }
 

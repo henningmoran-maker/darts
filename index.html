@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="google-site-verification" content="YmtfxqiKlmHrbqfhjEL8H7QDPQCwMkUnnfnUV1jRn60" />
 <meta name="google-site-verification" content="B00JkFFnFI1pYoxgC7qiVoTZwsivsPdy9OiC4s-E87M" />
-<link rel="canonical" href="https://moranlutz-png.github.io/darts/">
+<link rel="canonical" href="https://henningmoran-maker.github.io/darts/">
 <meta name="description" content="Darts is a free darts scorer: 501, Cricket and more game modes, statistics and progress graphs for every player.">
 <title>Darts</title>
 <link rel="icon" href="icon-512.png">
@@ -827,7 +827,7 @@ function renderProMini() {
     el('p', { className: 'muted', textContent: level.held ? `You have the points for ${level.next[1]}, but need a ${level.next[2]} average.` : level.next ? `${(level.next[0] - mine.total).toLocaleString()} more points for ${level.next[1]}.` : 'Top level reached.' }),
     el('div', { className: 'row' },
       el('button', { textContent: 'See all levels', onclick: () => showTab('badges') }),
-      el('button', { textContent: 'Copy my level', onclick: () => { navigator.clipboard?.writeText(`${who} is a ${level.name} (level ${level.index + 1}) with ${pointsHeld(who, mine.total).toLocaleString()} Dart Pro Points. https://moranlutz-png.github.io/darts/`).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } })));
+      el('button', { textContent: 'Copy my level', onclick: () => { navigator.clipboard?.writeText(`${who} is a ${level.name} (level ${level.index + 1}) with ${pointsHeld(who, mine.total).toLocaleString()} Dart Pro Points. https://henningmoran-maker.github.io/darts/`).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } })));
 }
 
 // One tap to play the last finished game again with the same people

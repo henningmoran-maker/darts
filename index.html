@@ -34,6 +34,13 @@
   #nyeSky .burst { width:6px; height:6px; opacity:0; animation:burst 4.5s ease-out infinite; }
   @keyframes twinkle { 0%,100% { opacity:.15; transform:scale(1); } 50% { opacity:1; transform:scale(1.8); } }
   @keyframes burst { 0% { opacity:0; transform:scale(.2); box-shadow:0 0 0 0 currentColor; } 8% { opacity:1; } 100% { opacity:0; transform:scale(9); box-shadow:0 0 0 2px currentColor, 0 -10px 0 1px currentColor, 0 10px 0 1px currentColor, 10px 0 0 1px currentColor, -10px 0 0 1px currentColor, 7px 7px 0 1px currentColor, -7px 7px 0 1px currentColor, 7px -7px 0 1px currentColor, -7px -7px 0 1px currentColor; } }
+  #newYear { position:fixed; inset:0; z-index:100000; background:rgba(3,5,16,.92); display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; overflow:hidden; }
+  #newYear .box { position:relative; z-index:2; max-width:460px; }
+  #newYear h2 { font-size:34px; margin:0 0 12px; background:linear-gradient(90deg,#ffd25e,#fff6c9,#ff9db1,#ffd25e); background-size:300% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shimmer 3s linear infinite; }
+  #newYear p { font-size:18px; }
+  #newYear .big { position:absolute; width:8px; height:8px; border-radius:50%; opacity:0; animation:bigburst 2.4s ease-out infinite; }
+  @keyframes bigburst { 0% { opacity:0; transform:scale(.2); box-shadow:0 0 0 0 currentColor; } 10% { opacity:1; } 100% { opacity:0; transform:scale(16); box-shadow:0 0 0 2px currentColor, 0 -10px 0 1px currentColor, 0 10px 0 1px currentColor, 10px 0 0 1px currentColor, -10px 0 0 1px currentColor, 7px 7px 0 1px currentColor, -7px 7px 0 1px currentColor, 7px -7px 0 1px currentColor, -7px -7px 0 1px currentColor; } }
+  @media (prefers-reduced-motion: reduce) { #newYear .big, #newYear h2 { animation:none !important; } }
   @keyframes shimmer { to { background-position:300% 0; } }
   @media (prefers-reduced-motion: reduce) { #nyeSky i, body.nye h1 { animation:none !important; } }
   * { box-sizing:border-box; }
@@ -1000,6 +1007,59 @@ function startEvent(id, opponent) {
 }
 
 const untilMidnight = () => { const ms = new Date().setHours(24, 0, 0, 0) - Date.now(); return `${Math.floor(ms / 3600000)}h ${Math.floor(ms % 3600000 / 60000)}m`; };
+/* ---------- Midnight: 2027 ---------- */
+const NEW_YEAR = new Date(2027, 0, 1, 0, 0, 0).getTime(), NEW_YEAR_GIFT = 980;
+function newYearCelebration(gift = true) {
+  if (document.getElementById('newYear')) return;
+  if (gift && !earned.newyear2027) { earned.newyear2027 = Date.now(); streak.bonus = (streak.bonus || 0) + NEW_YEAR_GIFT; save(); }
+  const colours = ['#ffd25e', '#ff7a8a', '#7fd6ff', '#b6ff9e', '#e0a8ff', '#ffffff'];
+  const overlay = el('div', { id: 'newYear', role: 'dialog' },
+    ...Array.from({ length: 16 }, (_, i) => {
+      const b = el('i', { className: 'big' });
+      b.style.cssText = `left:${5 + Math.random() * 90}%;top:${5 + Math.random() * 80}%;color:${colours[i % colours.length]};background:${colours[i % colours.length]};animation-delay:${(Math.random() * 2.4).toFixed(2)}s`;
+      return b;
+    }),
+    el('div', { className: 'box' },
+      el('h2', { textContent: '🎆 HAPPY NEW YEAR 2027! 🎆' }),
+      el('p', { textContent: 'It is 2027! Thank you for playing darts with us this year.' }),
+      el('p', { textContent: gift ? `You were here at midnight, so you get ${NEW_YEAR_GIFT} points for use. Spend them in the Shop on the Badges tab. They do not change your level.` : '' }),
+      el('button', { className: 'primary', textContent: 'Happy New Year!', onclick: () => document.getElementById('newYear')?.remove() })));
+  document.body.append(overlay);
+  for (let i = 0; i < 3; i++) setTimeout(() => celebrateBadge(), i * 900);
+  if (document.getElementById('shopBonus')) update();
+}
+// Checked every second while the app is open, and again when it comes back to the front
+function checkNewYear() {
+  const late = Date.now() - NEW_YEAR;
+  if (late >= 0 && late < 10 * 60 * 1000 && !earned.newyear2027) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
+}
+setInterval(checkNewYear, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewYear(); });
+
+// A picture of fireworks, frozen in the sky (no animation). The same every time.
+function frozenFireworks() {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const colours = ['#ffd25e', '#ff7a8a', '#7fd6ff', '#b6ff9e', '#e0a8ff', '#ffb36b'];
+  const bursts = [[90, 150, 78], [300, 110, 62], [210, 300, 92], [60, 430, 58], [330, 400, 74], [150, 560, 66], [310, 640, 84], [70, 720, 52]];
+  let svg = '<svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;opacity:.55" aria-hidden="true"><defs>';
+  bursts.forEach(([, , r], i) => { svg += `<radialGradient id="g${i}"><stop offset="0" stop-color="${colours[i % colours.length]}" stop-opacity=".55"/><stop offset="1" stop-color="${colours[i % colours.length]}" stop-opacity="0"/></radialGradient>`; });
+  svg += '</defs>';
+  bursts.forEach(([x, y, r], i) => {
+    const colour = colours[i % colours.length], rays = 30 + Math.floor(random() * 10);
+    svg += `<circle cx="${x}" cy="${y}" r="${r * 0.9}" fill="url(#g${i})"/>`;
+    for (let k = 0; k < rays; k++) {
+      const angle = k / rays * Math.PI * 2 + random() * 0.08, inner = r * (0.18 + random() * 0.12), outer = r * (0.78 + random() * 0.3);
+      const x1 = x + Math.cos(angle) * inner, y1 = y + Math.sin(angle) * inner, x2 = x + Math.cos(angle) * outer, y2 = y + Math.sin(angle) * outer;
+      svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${colour}" stroke-width="1.2" stroke-linecap="round" opacity="${(0.5 + random() * 0.5).toFixed(2)}"/>`;
+      svg += `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${(1.2 + random() * 1.6).toFixed(1)}" fill="${colour}"/>`;
+      if (k % 2 === 0) svg += `<circle cx="${(x + Math.cos(angle) * r * 0.55).toFixed(1)}" cy="${(y + Math.sin(angle) * r * 0.55).toFixed(1)}" r="1" fill="#fff" opacity=".8"/>`;
+    }
+    svg += `<circle cx="${x}" cy="${y}" r="3" fill="#fff"/>`;
+  });
+  return svg + '</svg>';
+}
+
 // The look for the day: a night sky with fireworks, a gold title and a countdown to midnight
 function applyTheme() {
   const on = eventToday();
@@ -1012,11 +1072,7 @@ function applyTheme() {
       star.style.cssText = `left:${Math.random() * 100}%;top:${Math.random() * 100}%;animation-delay:${(Math.random() * 3).toFixed(2)}s`;
       sky.append(star);
     }
-    for (let i = 0; i < 7; i++) {
-      const burst = el('i', { className: 'burst' });
-      burst.style.cssText = `left:${8 + Math.random() * 84}%;top:${6 + Math.random() * 50}%;color:${colours[i % colours.length]};background:${colours[i % colours.length]};animation-delay:${(i * 0.65).toFixed(2)}s`;
-      sky.append(burst);
-    }
+    sky.insertAdjacentHTML('afterbegin', frozenFireworks());
     document.body.prepend(sky);
   }
   for (const id of ['eventClock', 'nyeClock']) { const t = document.getElementById(id); if (t) t.textContent = untilMidnight(); }
@@ -4234,14 +4290,16 @@ const pointsHeld = (name, total) => Math.max(0, total - (name === myName() ? str
 function shopCard(games) {
   const name = myName();
   const total = name ? proPoints(games).get(name)?.total || 0 : 0;
-  const balance = pointsHeld(name, total), allowed = Math.floor(balance / SPEND_SHARE) * (eventToday() ? 2 : 1);
+  const balance = pointsHeld(name, total), allowed = Math.floor(balance / SPEND_SHARE) * (eventToday() ? 2 : 1) + (streak.bonus || 0);
   const full = streak.freezes >= MAX_FREEZES, poor = allowed < FREEZE_PRICE;
   const buy = el('button', { textContent: `Buy a streak freeze · ${FREEZE_PRICE} points`, disabled: full || poor,
     onclick: () => {
       checkStreak();
       if (streak.freezes >= MAX_FREEZES || allowed < FREEZE_PRICE) return;
       streak.freezes++;
-      streak.spent = (streak.spent || 0) + FREEZE_PRICE;
+      const fromBonus = Math.min(streak.bonus || 0, FREEZE_PRICE);   // gift points for use are spent first and never touch your points
+      streak.bonus = (streak.bonus || 0) - fromBonus;
+      streak.spent = (streak.spent || 0) + (FREEZE_PRICE - fromBonus);
       popUp('❄️ Streak freeze bought', `${streak.freezes} of ${MAX_FREEZES} freezes held`);
       save();
       update();

@@ -3232,26 +3232,71 @@ const CLIP_SECONDS = 2.5, MOST_CLIPS = 8, FILM_WIDTH = 640, FILM_EVERY = 100;
 const REEL_LENGTHS = { 301: 15, 501: 20, 701: 25, quick: 10, high: 10, cricket: 20, clock: 15, bobs: 15, halve: 15, shanghai: 15, knockout: 15 };
 const reelSeconds = () => REEL_LENGTHS[modeOf(game)] || 15;
 const bb = { stream: null };
+// Headlines for the ticker: this game's own news, then true facts about darts and the board
+const DART_FACTS = [
+  'A NINE-DART FINISH IS THE FEWEST DARTS POSSIBLE TO WIN A 501 LEG',
+  'THE HIGHEST SCORE WITH THREE DARTS IS 180: THREE TREBLE 20S',
+  'THE TREBLE RING IS JUST 8 MM WIDE',
+  'THE BULLSEYE IS ONLY 12.7 MM ACROSS',
+  'THE BULL SITS 1.73 METRES ABOVE THE FLOOR AND THE THROW LINE IS 2.37 METRES AWAY',
+  'THE HIGHEST CHECKOUT IN DARTS IS 170: TWO TREBLE 20S AND THE BULL',
+  'A STANDARD BOARD HAS 20 NUMBERS, WITH THE 20 AT THE TOP',
+  'THE NUMBERS AROUND THE BOARD ARE ARRANGED SO A MISS IS PUNISHED'
+];
+function newsHeadlines(clips) {
+  // what each human player did in this game
+  const mine = game.players.flatMap((p, i) => {
+    if (p.cpu) return [];
+    const all = (game.log || []).filter(d => d.p === i), good = all.filter(d => !d.bust), turns = new Map();
+    for (const d of good) turns.set(d.turn, (turns.get(d.turn) || 0) + d.number * d.mult);
+    const best = good.reduce((top, d) => !top || d.number * d.mult > top.number * top.mult ? d : top, null), name = p.name.toUpperCase();
+    return [
+      ...(averageNow(i) ? [`${name} AVERAGING ${averageNow(i)} PER THREE DARTS`] : []),
+      ...(turns.size ? [`${name}'S HIGHEST TURN SO FAR: ${Math.max(...turns.values())}`] : []),
+      ...(best && best.number ? [`${name}'S BEST DART: ${aimName([best.number, best.mult])} FOR ${best.number * best.mult}`] : []),
+      ...(all.length ? [`${name} HAS THROWN ${all.length} DARTS`] : [])
+    ];
+  });
+  const facts = DART_FACTS.map(f => [Math.random(), f]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(f => f[1]);
+  return [...(eventToday() ? ["NEW YEAR'S EVE SPECIAL: HAPPY NEW YEAR FROM DARTS NEWS"] : []), ...mine, ...clips.map(c => c.caption.toUpperCase()), ...facts];
+}
+const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
+const loadDesk = () => loadPicture('newsdesk.webp');
 const TITLE_SECONDS = 4;   // the title slide at the start of the video
 
 // The first four seconds: a made-up news desk, "Darts News", over a faded board
 function drawTitle(ctx, w, h, t) {
   ctx.fillStyle = '#0a1230';
   ctx.fillRect(0, 0, w, h);
-  const side = Math.min(w, h), u = side / 720;
-  ctx.globalAlpha = 0.2;
-  ctx.drawImage(blade7Art(), (w - side) / 2, (h - side) / 2 + side * 0.017, side, side);
-  ctx.globalAlpha = 1;
+  const side = Math.min(w, h), u = side / 720, desk = film.desk?.naturalWidth ? film.desk : null;
+  if (desk) {   // the Darts News studio picture, filling the frame
+    const k = Math.max(w / desk.naturalWidth, h / desk.naturalHeight), dw = desk.naturalWidth * k, dh = desk.naturalHeight * k;
+    ctx.drawImage(desk, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else {
+    ctx.globalAlpha = 0.2;
+    ctx.drawImage(blade7Art(), (w - side) / 2, (h - side) / 2 + side * 0.017, side, side);
+    ctx.globalAlpha = 1;
+  }
   const slide = Math.min(1, t * 5), names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || 'the players';
   ctx.save();
   ctx.textBaseline = 'middle';
   // the Darts News badge
-  ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, 36 * u, 250 * u * slide, 54 * u);
-  ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(30 * u)}px sans-serif`; ctx.textAlign = 'left';
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 36 * u, 250 * u * slide, 54 * u); ctx.clip(); ctx.fillText('DARTS NEWS', 18 * u, 63 * u); ctx.restore();
+  ctx.textAlign = 'left';
+  const nye = eventToday(), badge = nye ? "NEW YEAR'S EVE SPECIAL" : 'DARTS NEWS', badgeWidth = (nye ? 470 : 250) * u;
+  if (!desk || nye) {   // the studio picture already says Darts News, so only the special needs a badge
+    ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, 36 * u, badgeWidth * slide, 54 * u);
+    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(30 * u)}px sans-serif`;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 36 * u, badgeWidth * slide, 54 * u); ctx.clip(); ctx.fillText(badge, 18 * u, 63 * u); ctx.restore();
+  }
+  if (nye) {   // twinkling stars for the night
+    for (let i = 0; i < 46; i++) {
+      const x = (i * 97.3 % 1) * w, y = (i * 61.7 % 1) * h * 0.6 + h * 0.05, glow = 0.5 + 0.5 * Math.sin(t * 14 + i * 1.7);
+      ctx.fillStyle = `rgba(255,226,140,${0.25 + 0.6 * glow})`; ctx.fillRect(x, y, (2 + 2 * (i % 3)) * u, (2 + 2 * (i % 3)) * u);
+    }
+  }
   // the lower third
-  const top = h - 300 * u * (side / h > 0 ? 1 : 1), bar = Math.min(1, Math.max(0, (t - 0.08) * 5));
+  const bar = Math.min(1, Math.max(0, (t - 0.08) * 5));
   ctx.fillStyle = 'rgba(8,14,40,.92)'; ctx.fillRect(0, h - 270 * u, w * bar, 150 * u);
   ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, h - 270 * u, 14 * u, 150 * u * bar);
   if (bar === 1) {
@@ -3268,7 +3313,7 @@ function drawTitle(ctx, w, h, t) {
   ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(28 * u)}px sans-serif`;
   const tick = (film.ticker || 'BEST BITS OF THE GAME') + '      ●      ', width = ctx.measureText(tick).width || 1;
   ctx.save(); ctx.beginPath(); ctx.rect(0, h - 64 * u, w, 64 * u); ctx.clip();
-  for (let x = -((t * 900 * u) % width); x < w; x += width) ctx.fillText(tick, x, h - 32 * u);
+  for (let x = -((t * 330 * u) % width); x < w; x += width) ctx.fillText(tick, x, h - 32 * u);
   ctx.restore();
   ctx.globalAlpha = 1;
   ctx.restore();
@@ -3467,6 +3512,11 @@ function drawDart(ctx, x, y, scale, alpha, wobble) {
 function drawVirtual(ctx, w, h, clip, t) {
   ctx.fillStyle = '#0b1612';
   ctx.fillRect(0, 0, w, h);
+  if (film.fireworks?.naturalWidth && eventToday()) {   // the New Year's Eve special: fireworks behind the board
+    const f = film.fireworks, k = Math.max(w / f.naturalWidth, h / f.naturalHeight);
+    ctx.drawImage(f, (w - f.naturalWidth * k) / 2, (h - f.naturalHeight * k) / 2, f.naturalWidth * k, f.naturalHeight * k);
+    ctx.fillStyle = 'rgba(5,8,22,.45)'; ctx.fillRect(0, 0, w, h);
+  }
   const side = Math.min(w, h), K = 280 / 212, spot = ([x, y]) => [360 + x * K, 372 - y * K];
   ctx.save();
   ctx.translate((w - side) / 2, (h - side) / 2);
@@ -3535,7 +3585,9 @@ async function makeReel() {
     } else playSong(sound, track, songs[0], total);
   }
   const started = performance.now();
-  film.ticker = 'DARTS NEWS  ●  ' + clips.map(c => c.caption.toUpperCase()).join('      ●      ');
+  film.desk = await loadDesk();
+  film.fireworks = eventToday() ? await loadPicture('fireworks.jpg') : null;
+  film.ticker = ['DARTS NEWS', ...newsHeadlines(clips)].join('      ●      ');
   // the title slide
   for (;;) {
     const into = performance.now() - started;

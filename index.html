@@ -342,7 +342,7 @@
       <button data-mode="501">501</button>
       <button data-mode="301">301 (short game)</button>
       <button data-mode="701">701 (long game)</button>
-      <button data-mode="2027" id="nyMode" hidden>🎆 New Year special (2027)</button>
+      <button data-mode="2027" id="nyMode" hidden>🎆 New Year special (301 against 15 computers)</button>
       <button data-mode="cricket">Cricket</button>
       <button data-mode="clock">Around the Clock</button>
       <button data-mode="high">High Score</button>
@@ -567,7 +567,7 @@ const MODES = {
   '501': ['501', 'Count down from 501. The first to reach exactly 0 wins.'],
   '301': ['301', 'Count down from 301. The first to reach exactly 0 wins.'],
   '701': ['701', 'Count down from 701. The first to reach exactly 0 wins.'],
-  '2027': ['2027 · New Year special', 'A New Year\'s Eve special: count down from 2027 against 15 computers, from easy ones up to some better than you. The first to reach exactly 0 wins, and if that is you, you win a gold card.'],
+  '2027': ['New Year special', 'A New Year\'s Eve special: count down from 301 against 15 computers, from easy ones up to some better than you. The first to reach exactly 0 wins, and if that is you, you win a gold card.'],
   cricket: ['Cricket', 'Hit 15–20 and Bull three times each (a double counts 2, a triple 3). Extra hits score points while an opponent still needs that number. Close them all with at least as many points as anyone to win.'],
   clock: ['Around the Clock', 'Hit 1 to 20 in order, then the Bull. The first to get there wins.'],
   high: ['High Score', 'Everyone has 8 turns. The most points wins; a tie for first plays another round.'],
@@ -1185,7 +1185,7 @@ function startField(id) {
     const average = computerLevel(name, 0.45 + i * (0.85 / 14)).cpu;   // from about half your average to a third better
     return { name: names[i], cpu: true, average, spread: spreadFor(average) };
   });
-  newGame([{ name }, ...rivals], '2027', { event: { field: true }, field: { id } });
+  newGame([{ name }, ...rivals], '301', { event: { field: true }, field: { id } });
 }
 
 function startComputer(id, factor, gameMode = computerMode()) {
@@ -1465,7 +1465,7 @@ function renderGame() {
   const over = game.winner !== null;
   $('msg').textContent = game.message;
   const now = game.players[game.current], playing = modeOf(game);
-  $('turnTitle').textContent = over ? 'Game over' : `${MODES[playing][0]} · ${now.name}'s turn`
+  $('turnTitle').textContent = over ? 'Game over' : `${MODES[playing][0]}${game.field ? ' · New Year special' : ''} · ${now.name}'s turn`
     + (playing === 'clock' ? ` · hit ${now.score === 20 ? 'Bull' : now.score + 1}` : '')
     + (playing === 'bobs' ? ` · round ${bobsRound(now)} of 20 · hit D${bobsRound(now)}` : '')
     + (playing === 'halve' ? ` · round ${halveRound(now)} of ${HALVE.length} · hit ${halveName(halveTarget(now))}` : '')

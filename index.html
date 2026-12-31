@@ -472,7 +472,16 @@
       <h2>Best bits video</h2>
       <button class="primary" id="reelBtn">Make my best bits video</button>
       <p class="muted" id="reelStatus" role="status">A short video of your best darts.</p>
-      <p class="muted">Music: “Shine Blitz” by zesona, free to use (CC0), from OpenGameArt.</p>
+      <label for="musicPick">Music</label>
+      <select id="musicPick">
+        <option value="mix">Both songs, cut together</option>
+        <option value="a">Shine Blitz</option>
+        <option value="b">Happy Beat</option>
+        <option value="none">No music</option>
+      </select>
+      <label for="sponsorInput">Brought to you by (shown on the title slide)</label>
+      <input type="text" id="sponsorInput" maxlength="40" placeholder="Leave empty for none">
+      <p class="muted">Music: “Shine Blitz” by zesona and “Happy Beat” by burabotti, both free to use (CC0), from OpenGameArt.</p>
       <video id="reel" controls playsinline hidden></video>
       <button id="reelShare" hidden>Send to friends</button>
       <a id="reelSave" hidden>Download to my phone</a>
@@ -3026,9 +3035,9 @@ function count(seen) {
   const thrown = { id: `${game.current}-${game.players[game.current].turns || 0}`, name: game.players[game.current].name,
     darts: [...game.darts, best.hit[0] === 0 ? 'Miss' : best.hit[0] === 50 ? 'Bull' : (best.hit[1] === 3 ? 'T' : best.hit[1] === 2 ? 'D' : '') + best.hit[0]] };
   throwDart(...best.hit, true);
-  const clip = keepClip(...best.hit, thrown);
+  const clip = keepClip(...best.hit, thrown, false, { spot });
   if (spot && (game.log?.length || 0) > logged) { game.log.at(-1).at = spot.map(Math.round); save(); }
-  const kind = effectFor(clip.value);
+  const kind = effectFor(clip.close ? 0 : clip.value);
   if (kind && beepOn && audio?.state === 'running') effect(audio, audio.destination, kind);
   if (!kind || others.size) beep(others.size > 0);
   if (!fromCamera) cameraResync();   // this phone missed it, so must not find it again later
@@ -3247,6 +3256,8 @@ function drawTitle(ctx, w, h, t) {
   ctx.fillStyle = '#f3f1e7';
   const names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))].join(', ') : '';
   ctx.fillText(`${names ? names + ' · ' : ''}${game ? MODES[modeOf(game)]?.[0] || '' : ''} · ${new Date().toLocaleDateString()}`, w / 2, h / 2 + side * 0.07 + rise);
+  const sponsor = $('sponsorInput').value.trim().slice(0, 40);
+  if (sponsor) { ctx.font = `italic ${Math.round(side * 0.04)}px sans-serif`; ctx.fillStyle = '#f2c14e'; ctx.fillText(`Brought to you by ${sponsor}`, w / 2, h / 2 + side * 0.16 + rise); }
   ctx.restore();
 }
 const film = { recent: [], clips: [], game: null, canvas: document.createElement('canvas'), busy: false, url: null };
@@ -3278,15 +3289,19 @@ function worth(number, mult, turn, won) {
 }
 
 // Called once a camera dart has been scored
-function keepClip(number, mult, thrown, byHand = false) {
+function keepClip(number, mult, thrown, byHand = false, extra = {}) {
   if (film.game !== game.date) { film.game = game.date; film.clips = []; }
-  const turn = pointsOf(thrown.darts), value = worth(number, mult, turn, game.winner !== null);
+  const turn = pointsOf(thrown.darts);
+  // a close call: a dart only a few millimetres from a very good score (measured by the camera, or guessed from what this turn was aimed at)
+  const close = byHand ? guessClose(number, mult, thrown) : extra.spot ? closeBy(extra.spot, number * mult) : null;
+  const value = Math.max(worth(number, mult, turn, game.winner !== null), close ? CLOSE_VALUE : 0);
   // a big turn makes its earlier darts worth showing too
   if (turn >= 100) for (const clip of film.clips) if (clip.turn === thrown.id) clip.value = Math.max(clip.value, 200);
   const filmed = !byHand || (film.recent.length && (cam.stream || bb.stream));   // a dart scored by hand with no camera is drawn on a board instead
   const clip = { id: Date.now() + film.clips.length / 1000, turn: thrown.id, value, treble: number === 20 && mult === 3, pictures: filmed ? film.recent.map(f => f.picture) : [], angles: [], hist: history.length,
-    ...(filmed ? {} : { call: number === 0 ? 'MISS' : number === 50 || (number === 25 && mult === 2) ? 'BULLSEYE' : number === 25 ? 'OUTER BULL' : mult === 3 ? 'TREBLE ' + number : mult === 2 ? 'DOUBLE ' + number : String(number), spot: virtualSpot(number, mult), before: film.clips.filter(c => c.turn === thrown.id && c.spot).map(c => c.spot) }),
-    caption: `${thrown.name}: ${number ? aimName([number, mult]) : 'miss'}${game.winner !== null ? '  GAME SHOT' : turn >= 100 ? `  (${turn})` : ''}` };
+    close: close?.name, sub: close ? (close.mm ? `within ${close.mm} mm of ${close.name}!` : `so close to ${close.name}!`) : '',
+    ...(filmed ? {} : { call: number === 0 ? 'MISS' : number === 50 || (number === 25 && mult === 2) ? 'BULLSEYE' : number === 25 ? 'OUTER BULL' : mult === 3 ? 'TREBLE ' + number : mult === 2 ? 'DOUBLE ' + number : String(number), spot: (close && closeSpot(number, mult, close.name)) || virtualSpot(number, mult), before: film.clips.filter(c => c.turn === thrown.id && c.spot).map(c => c.spot) }),
+    caption: `${thrown.name}: ${number ? aimName([number, mult]) : 'miss'}${game.winner !== null ? '  GAME SHOT' : turn >= 100 ? `  (${turn})` : close ? `  (${close.mm ? `within ${close.mm} mm of ${close.name}` : `so close to ${close.name}`})` : ''}` };
   film.clips.push(clip);
   // keep the best, and this turn's darts in case the turn turns out to be a big one
   const spare = film.clips.filter(c => c.turn !== thrown.id || c.value).sort((a, b) => b.value - a.value || b.id - a.id).slice(MOST_CLIPS);
@@ -3294,6 +3309,36 @@ function keepClip(number, mult, thrown, byHand = false) {
   if (value && !byHand) for (const helper of link.helpers) helper.send({ type: 'clip', id: clip.id });
   showReelBox();
   return clip;
+}
+
+const CLOSE_VALUE = 75;   // a close call is worth showing: more than an ordinary treble, less than a big turn
+const goodName = ([n, m]) => n === 50 ? 'the bullseye' : m === 3 ? 'treble ' + n : m === 2 ? 'double ' + n : String(n);
+
+// A dart the camera placed within 4 millimetres of a score at least 20 better (and 40 or more)
+function closeBy(spot, points) {
+  let found = null;
+  for (let d = 1; d <= 4 && !found; d++) for (let i = 0; i < 16 && !found; i++) {
+    const other = hitAt(spot[0] + d * Math.sin(i * Math.PI / 8), spot[1] + d * Math.cos(i * Math.PI / 8));
+    const worth = other[0] * other[1];
+    if (worth >= 40 && worth >= points + 20) found = { mm: d, name: goodName(other) };
+  }
+  return found;
+}
+
+// A dart scored by hand: what was it aimed at? Guessed from the other darts in the same turn
+function guessClose(number, mult, thrown) {
+  if (mult !== 1) return null;
+  const earlier = thrown.darts.slice(0, -1);
+  if ([20, 1, 5].includes(number) && earlier.includes('T20')) return { name: 'treble 20' };
+  if (number === 25 && earlier.some(d => d === 'Bull' || d === 'D25')) return { name: 'the bullseye' };
+  return null;
+}
+
+// Where such a dart is drawn: just beside the score it nearly got
+function closeSpot(number, mult, name) {
+  const spot = name === 'the bullseye' ? polar(8.5, 0) : number === 20 ? polar(109.5, 0) : polar(96, number === 1 ? 9.6 : -9.6);
+  const hit = hitAt(...spot);
+  return hit[0] === number && hit[1] === mult ? spot.map(v => Math.round(v * 10) / 10) : null;
 }
 
 const bestClips = (most = MOST_CLIPS) => film.clips.filter(c => c.value && (c.pictures.length || c.spot)).sort((a, b) => b.value - a.value).slice(0, most).sort((a, b) => a.id - b.id);
@@ -3426,6 +3471,7 @@ function drawVirtual(ctx, w, h, clip, t) {
     ctx.font = `bold ${Math.round(46 * Math.min(1, 0.6 + q * 4))}px sans-serif`;
     ctx.fillStyle = '#000'; ctx.fillText(clip.call, 362, 42);
     ctx.fillStyle = '#f2c14e'; ctx.fillText(clip.call, 360, 40);
+    if (clip.sub) { ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(clip.sub, 361, 87); ctx.fillStyle = '#fff'; ctx.fillText(clip.sub, 360, 86); }
   }
   ctx.restore();
 }
@@ -3462,9 +3508,18 @@ async function makeReel() {
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
-  const song = sound ? await loadSong(sound) : null;
+  const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
+  const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
   recorder.start();
-  if (track && song) playSong(sound, track, song, TITLE_SECONDS + each * clips.length);
+  if (track && songs.length && songs.every(Boolean)) {
+    const total = TITLE_SECONDS + each * clips.length;
+    if (songs.length === 2 && clips.length > 1) {
+      // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
+      const cut = TITLE_SECONDS + Math.ceil(clips.length / 2) * each;
+      playSong(sound, track, songs[0], cut + 0.3, { fadeOut: 0.5 });
+      playSong(sound, track, songs[1], total - cut, { from: cut });
+    } else playSong(sound, track, songs[0], total);
+  }
   const started = performance.now();
   // the title slide
   for (;;) {
@@ -3479,7 +3534,7 @@ async function makeReel() {
     const from = (TITLE_SECONDS + n * each) * 1000;
     // the dart has landed about two thirds of the way through this camera's own pictures
     const spread = Math.max(1, views.length);
-    if (track) effect(sound, track, effectFor(clip.value), each * 0.65 / spread);
+    if (track) effect(sound, track, effectFor(clip.close ? 0 : clip.value), each * 0.65 / spread);
     if (track && clip.treble) applause(sound, track, each * 0.65 / spread + 0.2);
     for (;;) {
       const into = performance.now() - started - from;
@@ -3520,6 +3575,10 @@ async function makeReel() {
   $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(TITLE_SECONDS + clips.length * each)} seconds.`;
   $('reelBtn').disabled = false;
 }
+$('musicPick').value = localStorage.getItem('darts501music') || 'mix';
+$('musicPick').onchange = () => localStorage.setItem('darts501music', $('musicPick').value);
+$('sponsorInput').value = localStorage.getItem('darts501sponsor') || '';
+$('sponsorInput').oninput = () => localStorage.setItem('darts501sponsor', $('sponsorInput').value);
 $('reelBtn').onclick = makeReel;
 const reelFile = () => new File([film.last], $('reelSave').download, { type: film.last.type });
 $('reelShare').onclick = () => navigator.share({ files: [reelFile()], title: 'Darts best bits' }).catch(() => {});
@@ -3542,21 +3601,24 @@ function effect(context, out, kind, at = 0) {
   const tunes = { good: [660, 880], big: [523, 659, 784, 1047], win: [523, 659, 784, 1047, 784, 1047, 1319] };
   (tunes[kind] || []).forEach((pitch, i) => note(context, out, pitch, at + 0.15 + i * 0.11, kind === 'win' && i === 6 ? 0.6 : 0.18));
 }
-// The music is a free song (CC0, see the credit under the video): "Shine Blitz" by zesona, from OpenGameArt
-let songData = null;
-async function loadSong(context) {
+// The music is two free songs (CC0, credited under the video), from OpenGameArt. Each starts right on a beat.
+const SONGS = { a: 'music.ogg', b: 'music2.ogg' };
+const songData = {};
+async function loadSong(context, key = 'a') {
   try {
-    songData ||= await (await fetch('music.ogg')).arrayBuffer();
-    return await context.decodeAudioData(songData.slice(0));
+    songData[key] ||= await (await fetch(SONGS[key])).arrayBuffer();
+    return await context.decodeAudioData(songData[key].slice(0));
   } catch { return null; }   // a browser that cannot play it just goes without music
 }
-function playSong(context, out, song, seconds, loud = 0.4) {
-  const source = context.createBufferSource(), level = context.createGain(), at = context.currentTime;
+// Plays a song from 'from' seconds on, for 'seconds' seconds, fading in and out
+function playSong(context, out, song, seconds, { loud = 0.4, from = 0, fadeIn = 0.02, fadeOut = 1.2 } = {}) {
+  const source = context.createBufferSource(), level = context.createGain(), at = context.currentTime + from;
   source.buffer = song;
   source.loop = true;
-  level.gain.setValueAtTime(loud, at);
-  level.gain.setValueAtTime(loud, at + Math.max(0, seconds - 1.2));
-  level.gain.linearRampToValueAtTime(0.0001, at + seconds);   // fades out at the end
+  level.gain.setValueAtTime(0.0001, at);
+  level.gain.linearRampToValueAtTime(loud, at + fadeIn);
+  level.gain.setValueAtTime(loud, at + Math.max(fadeIn, seconds - fadeOut));
+  level.gain.linearRampToValueAtTime(0.0001, at + seconds);
   source.connect(level).connect(out);
   source.start(at);
   source.stop(at + seconds + 0.05);

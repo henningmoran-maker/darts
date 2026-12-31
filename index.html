@@ -1003,7 +1003,9 @@ const computerMode = () => isX01({ mode }) ? mode : '501';
 /* ---------- New Year's Eve event: all day on 31 December 2026 ----------
    Play against computer players for double Dart Pro Points and double points for use. */
 const EVENT_DAY = '2026-12-31';
-const eventToday = () => new Date().toLocaleDateString('en-CA') === EVENT_DAY;
+// The event runs from the start of 31 December until the fireworks clip has finished (it is 94 seconds long) just after midnight
+const EVENT_END = new Date(2027, 0, 1).getTime() + 95 * 1000;
+const eventToday = () => Date.now() < EVENT_END && (new Date().toLocaleDateString('en-CA') === EVENT_DAY || Date.now() >= new Date(2027, 0, 1).getTime());
 const FIRST_NAMES = ['Mia','Jack','Sofia','Liam','Ava','Noah','Ella','Leo','Zoe','Max','Ruby','Finn','Isla','Ben','Lily','Sam','Evie','Tom','Grace','Joe','Maya','Alex','Nina','Dan','Cara','Ollie','Tess','Ryan','Beth','Luke','Hana','Kai','Rosa','Theo','Faye','Jude','Iris','Ned','Pia','Cal'];
 const LAST_NAMES = ['Smith','Jones','Taylor','Brown','Wilson','Evans','Walker','Wright','Green','Hall','Wood','Clarke','Hughes','Patel','Khan','Ward','Cook','Bell','King','Fox','Shaw','Reid','Hunt','Webb','Lane','Cole','Dean','Ross','Nash','Page'];
 // 150 opponents per level: every name is different, and the skill rises with the level (about 25 to 100 a turn)
@@ -1056,11 +1058,20 @@ function showFireworksVideo() {
   video.muted = true;
   video.setAttribute('playsinline', '');
   video.src = NY_CLIP + '#t=' + NY_CLIP_START;
-  video.addEventListener('ended', () => { video.currentTime = NY_CLIP_START; video.play().catch(() => {}); });
+  video.addEventListener('ended', endEvent);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
   document.body.prepend(video);
   document.body.classList.add('nyv');
   document.body.append(el('button', { id: 'nyWatch', textContent: '🎆 Watch the fireworks', onclick: () => watchFireworks(!document.body.classList.contains('watching')) }));
+}
+// The clip is over, so the event is over: back to the normal app
+function endEvent() {
+  document.getElementById('nyVideo')?.remove();
+  document.getElementById('nyWatch')?.remove();
+  document.getElementById('newYear')?.remove();
+  document.body.classList.remove('nyv', 'watching');
+  applyTheme();
+  if (!GUEST && !HELPER) update();
 }
 // Full screen, with sound and controls, and nothing in the way. Press the button again to go back.
 function watchFireworks(on) {
@@ -1077,7 +1088,8 @@ function watchFireworks(on) {
 // Checked every second while the app is open, and again when it comes back to the front
 function checkNewYear() {
   const late = Date.now() - NEW_YEAR;
-  if (late >= 0 && late < 24 * 3600 * 1000) showFireworksVideo();
+  if (late >= 0 && Date.now() < EVENT_END) showFireworksVideo();
+  else if (document.getElementById('nyVideo')) endEvent();
   if (late >= 0 && late < 10 * 60 * 1000 && !earned.newyear2027) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
 }
 setInterval(checkNewYear, 1000);

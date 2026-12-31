@@ -342,6 +342,7 @@
       <button data-mode="501">501</button>
       <button data-mode="301">301 (short game)</button>
       <button data-mode="701">701 (long game)</button>
+      <button data-mode="2027" id="nyMode" hidden>🎆 New Year special (2027)</button>
       <button data-mode="cricket">Cricket</button>
       <button data-mode="clock">Around the Clock</button>
       <button data-mode="high">High Score</button>
@@ -514,7 +515,7 @@ let mode = saved.mode || '501';
 let past = saved.past || [];   // finished games, for all-time statistics
 let practice = saved.practice || { target: '', hits: 0, tries: 0, streak: 0, best: 0 };
 // Older saved games called the computer by a name with a robot icon in it
-for (const g of game ? [...past, game] : past) for (const p of g.players) if (p.cpu && !g.event) p.name = 'Computer';
+for (const g of game ? [...past, game] : past) for (const p of g.players) if (p.cpu && !g.event && !g.opponent) p.name = 'Computer';
 // Games saved before dates were recorded get today's date, the first time they are opened
 for (const g of game ? [...past, game] : past) g.date ||= Date.now();
 const SPANS = { 7: '1 week', 30: '1 month', 61: '2 months', 91: '3 months', 183: '6 months', 365: '1 year', 0: 'all time' };
@@ -566,6 +567,7 @@ const MODES = {
   '501': ['501', 'Count down from 501. The first to reach exactly 0 wins.'],
   '301': ['301', 'Count down from 301. The first to reach exactly 0 wins.'],
   '701': ['701', 'Count down from 701. The first to reach exactly 0 wins.'],
+  '2027': ['2027 · New Year special', 'A New Year\'s Eve special: count down from 2027, the year about to start. The first to reach exactly 0 wins. It takes a lot of turns, so settle in.'],
   cricket: ['Cricket', 'Hit 15–20 and Bull three times each (a double counts 2, a triple 3). Extra hits score points while an opponent still needs that number. Close them all with at least as many points as anyone to win.'],
   clock: ['Around the Clock', 'Hit 1 to 20 in order, then the Bull. The first to get there wins.'],
   high: ['High Score', 'Everyone has 8 turns. The most points wins; a tie for first plays another round.'],
@@ -1027,10 +1029,10 @@ function eventOpponents(levelIndex) {
 }
 const EVENT_OPPONENTS = eventOpponents(0);   // the list for level 1; the card uses the list for your level
 
-function startEvent(id, opponent) {
+function startEvent(id, opponent, gameMode = '501') {
   const [name, average] = opponent;
-  newGame([{ name: nameOf(id) }, { name, cpu: true }], '501',
-    { event: { opponent }, vs: { id, factor: 1, spread: spreadFor(average), average } });
+  newGame([{ name: nameOf(id) }, { name, cpu: true }], gameMode,
+    { ...(eventToday() ? { event: { opponent } } : {}), opponent, vs: { id, factor: 1, spread: spreadFor(average), average } });
 }
 
 const untilMidnight = () => { const ms = new Date().setHours(24, 0, 0, 0) - Date.now(); return `${Math.floor(ms / 3600000)}h ${Math.floor(ms % 3600000 / 60000)}m`; };
@@ -1147,24 +1149,28 @@ applyTheme();
 
 function renderEvent() {
   const card = $('eventCard');
-  card.hidden = !eventToday();
-  if (card.hidden) return;
+  card.hidden = false;
+  const live = eventToday();
   const played = [...past, ...(game ? [game] : [])].filter(g => g.event && g.winner !== null && new Date(g.date).toLocaleDateString('en-CA') === EVENT_DAY);
-  const beaten = new Set(played.filter(g => g.winner === 0).map(g => g.event.opponent[0]));
+  const beaten = new Set([...past, ...(game ? [game] : [])].filter(g => g.opponent && g.winner === 0).map(g => g.opponent[0]));
   const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
   const mine = me && proPoints(game ? [...past, game] : past).get(me.name);
   const levelIndex = mine ? levelOf(mine.total, mine.average || 0).index : 0;
   const opponents = eventOpponents(levelIndex);
   const pick = el('select', { id: 'eventPick' }, ...opponents.map((o, i) => el('option', { value: i, textContent: `${beaten.has(o[0]) ? '✓ ' : ''}${o[0]} · about ${o[1]} a turn` })));
+  const modes = ['501', '301', '701', ...(live ? ['2027'] : [])];
+  const modePick = el('select', { id: 'eventMode' }, ...modes.map(m => el('option', { value: m, textContent: MODES[m][0] })));
+  const go = o => startEvent(me.id, o, modePick.value);
   card.replaceChildren(
-    el('h2', { textContent: "🎆 New Year's Eve event" }),
-    el('p', { textContent: 'Play 501 against the event opponents below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
-    el('p', { className: 'muted' }, 'The event ends in ', el('strong', { id: 'eventClock', textContent: untilMidnight() }), `. Event games played today: ${played.length}, won: ${played.filter(g => g.winner === 0).length}. Beaten: ${beaten.size} of ${opponents.length}.`),
+    el('h2', { textContent: live ? "🎆 New Year's Eve event" : 'Computer opponents' }),
+    el('p', { textContent: live ? 'Play against the event opponents below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' : 'Play any count-down game against a computer opponent. There are 150 for every level, and the better you get, the stronger they are.' }),
+    ...(live ? [el('p', { className: 'muted' }, 'The event ends in ', el('strong', { id: 'eventClock', textContent: untilMidnight() }), `. Event games played today: ${played.length}, won: ${played.filter(g => g.winner === 0).length}. Beaten: ${beaten.size} of ${opponents.length}.`)] : [el('p', { className: 'muted', textContent: `Beaten: ${beaten.size} of ${opponents.length} at your level.` })]),
     ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name} (level ${levelIndex + 1}: ${LEVELS[levelIndex][1]}). There are ${opponents.length} opponents for your level, easiest first. Pick one:` }),
+      el('label', { className: 'muted' }, 'Game', modePick),
       pick,
       el('div', { className: 'row' },
-        el('button', { className: 'primary', textContent: 'Play this opponent', onclick: () => startEvent(me.id, opponents[Number(pick.value)]) }),
-        el('button', { textContent: 'Random', onclick: () => startEvent(me.id, opponents[Math.floor(Math.random() * opponents.length)]) }))]
+        el('button', { className: 'primary', textContent: 'Play this opponent', onclick: () => go(opponents[Number(pick.value)]) }),
+        el('button', { textContent: 'Random', onclick: () => go(opponents[Math.floor(Math.random() * opponents.length)]) }))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));
 }
 
@@ -1447,7 +1453,7 @@ function renderGame() {
     + (playing === 'shanghai' ? ` · round ${shanghaiRound(now)} of 7 · hit ${shanghaiRound(now)}` : '')
     + (playing === 'knockout' ? ` · round ${game.round || 1} · ${game.players.filter(p => !p.out).length} left` : '')
     + (playing === 'quick' ? ` · round ${now.turns + 1} of ${Math.max(game.rounds, now.turns + 1)}` + (game.best === null ? '' : ` · best ${game.best}`) : '')
-    + (game.vs ? (game.event ? ` (opponent level: ${game.vs.average.toFixed(0)})` : ` (computer average: ${game.vs.average.toFixed(0)})`) : '');
+    + (game.vs ? (game.event || game.opponent ? ` (opponent level: ${game.vs.average.toFixed(0)})` : ` (computer average: ${game.vs.average.toFixed(0)})`) : '');
   if (playing === 'bobs') multiplier = 2;   // every number button is the double
   if (playing === 'halve' && halveTarget(now) === 'D') multiplier = 2;
   if (playing === 'halve' && halveTarget(now) === 'T') multiplier = 3;
@@ -2294,7 +2300,7 @@ $('rematchBtn').onclick = () => {
   archive();
   const previous = game, vs = game.vs;
   game = null;           // already archived, so don't count it twice
-  if (previous.event && eventToday()) startEvent(vs.id, previous.event.opponent);
+  if (previous.opponent) startEvent(vs.id, previous.opponent, previous.mode || '501');
   else if (vs) startComputer(vs.id, vs.factor, previous.mode || '501');
   else if (previous.match && !matchWinner(previous)) {
     // the next leg: the throw starts with the next player along
@@ -4789,6 +4795,7 @@ function update() {
   $('game').hidden = !play || !game;
   $('modesBusy').hidden = !game;
   $('modeCards').hidden = !!game;
+  $('nyMode').hidden = !eventToday();
   if (showStats) renderStats();
   else if (showBadges) renderBadgeTab();
   else if (showCards) $('cardTab').replaceChildren(collectionCard());

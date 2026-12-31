@@ -1511,6 +1511,10 @@ function gameDone() {
     else awardCard();
   }
   if (game.event && game.winner === 0) celebrateBadge();   // fireworks for beating an event opponent
+  if (game.event && game.winner === 0 && game.opponent && earned['beat|' + game.opponent[0]] === undefined) {   // the first time you beat this opponent
+    earned['beat|' + game.opponent[0]] = Date.now(); save();
+    popUp('New opponent beaten!', `${game.opponent[0]} is number ${Object.keys(earned).filter(k => k.startsWith('beat|')).length} on your list`);
+  }
   if (game.winner === null || modeOf(game) === 'data' || !game.players.some(countsForStreak)) return;   // typed-in data does not count for the streak
   const grew = extendStreak();
   earnFreeze('game', "today's first game");

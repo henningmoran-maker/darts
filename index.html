@@ -3234,31 +3234,45 @@ const reelSeconds = () => REEL_LENGTHS[modeOf(game)] || 15;
 const bb = { stream: null };
 const TITLE_SECONDS = 4;   // the title slide at the start of the video
 
-// The first four seconds: the title, over a faded board
+// The first four seconds: a made-up news desk, "Darts News", over a faded board
 function drawTitle(ctx, w, h, t) {
-  ctx.fillStyle = '#0b1612';
+  ctx.fillStyle = '#0a1230';
   ctx.fillRect(0, 0, w, h);
-  const side = Math.min(w, h);
-  ctx.globalAlpha = 0.22;
+  const side = Math.min(w, h), u = side / 720;
+  ctx.globalAlpha = 0.2;
   ctx.drawImage(blade7Art(), (w - side) / 2, (h - side) / 2 + side * 0.017, side, side);
   ctx.globalAlpha = 1;
-  const fade = Math.min(1, t * 4), rise = (1 - Math.min(1, t * 3)) * side * 0.05;
+  const slide = Math.min(1, t * 5), names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
+  const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || 'the players';
   ctx.save();
-  ctx.globalAlpha = fade * (t > 0.92 ? (1 - t) / 0.08 : 1);
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold ${Math.round(side * 0.1)}px sans-serif`;
-  ctx.fillStyle = '#000';
-  ctx.fillText('Best bits video', w / 2 + 3, h / 2 - side * 0.03 + rise + 3);
-  ctx.fillStyle = '#f2c14e';
-  ctx.fillText('Best bits video', w / 2, h / 2 - side * 0.03 + rise);
-  ctx.font = `${Math.round(side * 0.04)}px sans-serif`;
-  ctx.fillStyle = '#f3f1e7';
-  const names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))].join(', ') : '';
-  ctx.fillText(`${names ? names + ' · ' : ''}${game ? MODES[modeOf(game)]?.[0] || '' : ''} · ${new Date().toLocaleDateString()}`, w / 2, h / 2 + side * 0.07 + rise);
+  // the Darts News badge
+  ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, 36 * u, 250 * u * slide, 54 * u);
+  ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(30 * u)}px sans-serif`; ctx.textAlign = 'left';
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 36 * u, 250 * u * slide, 54 * u); ctx.clip(); ctx.fillText('DARTS NEWS', 18 * u, 63 * u); ctx.restore();
+  // the lower third
+  const top = h - 300 * u * (side / h > 0 ? 1 : 1), bar = Math.min(1, Math.max(0, (t - 0.08) * 5));
+  ctx.fillStyle = 'rgba(8,14,40,.92)'; ctx.fillRect(0, h - 270 * u, w * bar, 150 * u);
+  ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, h - 270 * u, 14 * u, 150 * u * bar);
+  if (bar === 1) {
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(54 * u)}px sans-serif`;
+    ctx.fillText('Best bits video', 40 * u, h - 228 * u);
+    const line = `Here are some best bits of ${who}`, shown = line.slice(0, Math.floor(Math.min(1, Math.max(0, (t - 0.25) * 2.2)) * line.length));
+    ctx.fillStyle = '#f2c14e'; ctx.font = `${Math.round(32 * u)}px sans-serif`;
+    ctx.fillText(shown, 40 * u, h - 160 * u, w - 80 * u);
+  }
   const sponsor = $('sponsorInput').value.trim().slice(0, 40);
-  if (sponsor) { ctx.font = `italic ${Math.round(side * 0.04)}px sans-serif`; ctx.fillStyle = '#f2c14e'; ctx.fillText(`Brought to you by ${sponsor}`, w / 2, h / 2 + side * 0.16 + rise); }
+  if (sponsor && bar === 1) { ctx.fillStyle = '#f3f1e7'; ctx.font = `italic ${Math.round(26 * u)}px sans-serif`; ctx.fillText(`Brought to you by ${sponsor}`, 40 * u, h - 94 * u); }
+  // the ticker along the bottom
+  ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, h - 64 * u, w, 64 * u);
+  ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(28 * u)}px sans-serif`;
+  const tick = (film.ticker || 'BEST BITS OF THE GAME') + '      ●      ', width = ctx.measureText(tick).width || 1;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, h - 64 * u, w, 64 * u); ctx.clip();
+  for (let x = -((t * 900 * u) % width); x < w; x += width) ctx.fillText(tick, x, h - 32 * u);
   ctx.restore();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (t > 0.94) { ctx.fillStyle = `rgba(0,0,0,${(t - 0.94) / 0.06})`; ctx.fillRect(0, 0, w, h); }   // fades to the first clip
 }
 const film = { recent: [], clips: [], game: null, canvas: document.createElement('canvas'), busy: false, url: null };
 
@@ -3521,6 +3535,7 @@ async function makeReel() {
     } else playSong(sound, track, songs[0], total);
   }
   const started = performance.now();
+  film.ticker = 'DARTS NEWS  ●  ' + clips.map(c => c.caption.toUpperCase()).join('      ●      ');
   // the title slide
   for (;;) {
     const into = performance.now() - started;

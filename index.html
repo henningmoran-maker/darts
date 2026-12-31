@@ -143,6 +143,34 @@
               background:var(--gold); color:#222; border-radius:16px; padding:20px 28px; text-align:center;
               font-size:30px; font-weight:800; white-space:nowrap; box-shadow:0 8px 30px rgba(0,0,0,.5); }
   #wellDone small { display:block; font-size:15px; font-weight:600; }
+  body.viewer > *:not(#boardView) { display:none !important; }
+  #boardView { position:fixed; inset:0; z-index:50000; background:var(--bg); color:var(--text); display:flex; flex-direction:column; gap:2vmin; padding:2.5vmin 3vmin; overflow:auto; }
+  #boardView[hidden], #boardMenu[hidden] { display:none; }
+  #boardTop { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  #boardTop h1 { font-size:clamp(20px,3.6vw,52px); margin:0; }
+  #boardTop button { width:auto; padding:8px 14px; }
+  #boardBody { flex:1; display:flex; flex-direction:column; justify-content:center; gap:3vmin; }
+  #boardPlayers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,30vw),1fr)); gap:2.5vmin; }
+  #boardPlayers.many { grid-template-columns:repeat(auto-fit,minmax(min(100%,17vw),1fr)); gap:1.5vmin; }
+  .bp { background:var(--card); border:.7vmin solid var(--line); border-radius:2.5vmin; padding:2vmin; text-align:center; overflow-wrap:anywhere; }
+  .bp.active { border-color:var(--gold); box-shadow:0 0 4vmin rgba(242,193,78,.45); }
+  .bp.won { border-color:var(--green); box-shadow:0 0 4vmin rgba(46,158,98,.6); }
+  .bp .nm { font-size:clamp(20px,4vw,60px); font-weight:700; }
+  .bp .sc { font-size:clamp(48px,13vw,230px); font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums; }
+  #boardPlayers.many .nm { font-size:clamp(14px,1.8vw,30px); }
+  #boardPlayers.many .sc { font-size:clamp(30px,6vw,110px); }
+  .bp .mk { font-size:clamp(14px,1.8vw,28px); margin:1vmin 0; white-space:pre-wrap; }
+  .bp .sub { color:var(--muted); font-size:clamp(13px,1.8vw,28px); }
+  #boardDarts { display:flex; justify-content:center; gap:2vmin; }
+  #boardDarts div { min-width:12vw; text-align:center; font-size:clamp(24px,5vw,80px); font-weight:800; background:var(--card); border:1px solid var(--line); border-radius:2vmin; padding:1vmin 2vmin; }
+  .bmsg { text-align:center; font-size:clamp(18px,2.8vw,44px); margin:0; }
+  #boardMenu { position:fixed; inset:0; z-index:49000; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; }
+  #boardMenu > div { background:var(--bg); border:1px solid var(--line); border-radius:16px; padding:20px; width:100%; max-width:420px; }
+  #boardMenu button { width:100%; margin-top:8px; }
+  #boardQr svg { display:block; width:100%; max-width:260px; margin:8px auto; border-radius:8px; }
+  #boardLink { word-break:break-all; user-select:all; }
+  #bbVideo { display:block; width:100%; max-height:150px; object-fit:cover; border-radius:8px; background:#000; }
+  #bbBox { margin-bottom:8px; }
   #welcome { position:fixed; inset:0; z-index:30; background:var(--bg); overflow:auto; padding:32px 20px; }
   #welcome[hidden] { display:none; }
   #welcome > div { max-width:520px; margin:0 auto; }
@@ -322,6 +350,7 @@
     <div class="card options">
       <label><input type="checkbox" class="opt-cam"> Auto count with camera</label>
       <p class="muted camNote" role="status" hidden></p>
+      <label><input type="checkbox" class="opt-bb"> Best bits camera (films the game and cuts the best bits video)</label>
       <label><input type="checkbox" class="opt-speak"> Speak your scores</label>
       <label><input type="checkbox" class="opt-voice"> Call out scores</label>
       <label><input type="checkbox" id="doubleBox"> Finish on a double (501, 301, 701)</label>
@@ -359,6 +388,7 @@
     <div class="card options">
       <label><input type="checkbox" class="opt-cam"> Auto count with camera</label>
       <p class="muted camNote" role="status" hidden></p>
+      <label><input type="checkbox" class="opt-bb"> Best bits camera (films the game and cuts the best bits video)</label>
       <label><input type="checkbox" class="opt-speak"> Speak your scores</label>
       <label><input type="checkbox" class="opt-voice"> Call out scores</label>
     </div>
@@ -441,7 +471,7 @@
     <div class="card" id="reelBox" hidden>
       <h2>Best bits video</h2>
       <button class="primary" id="reelBtn">Make my best bits video</button>
-      <p class="muted" id="reelStatus" role="status">Up to 20 seconds of your best darts.</p>
+      <p class="muted" id="reelStatus" role="status">A short video of your best darts.</p>
       <video id="reel" controls playsinline hidden></video>
       <button id="reelShare" hidden>Send to friends</button>
       <a id="reelSave" hidden>Download to my phone</a>
@@ -452,6 +482,7 @@
       <h2 id="turnTitle"></h2>
       <div class="darts" id="darts"></div>
       <div class="advice" id="advice" hidden></div>
+      <div id="bbBox" hidden><video id="bbVideo" playsinline muted autoplay></video><p class="muted" id="bbStatus" role="status"></p></div>
       <button id="camBtn">Auto count with camera</button>
       <div id="camPanel" hidden>
         <div id="camScore" role="status" hidden></div>
@@ -493,6 +524,7 @@
     </div>
     <div class="card" id="dataBox" hidden></div>
     <div class="card" id="testBox" hidden></div>
+    <button id="boardBtn" style="width:100%;margin-bottom:8px">Add a scoreboard (TV, tablet or phone)</button>
     <div class="row">
       <button id="rematchBtn" style="flex:1">Play again</button>
       <button id="quitBtn" style="flex:1">Back to players</button>
@@ -500,6 +532,24 @@
   </section>
   <p id="nyCredit">Fireworks picture and video: “Valdosta Fireworks finale July 4 2026” by <a href="https://commons.wikimedia.org/wiki/User:Mjrmtg" target="_blank" rel="noopener">Michael Rivera</a> (own work, 4 July 2026, Valdosta, Georgia), from <a href="https://commons.wikimedia.org/wiki/File:Valdosta_Fireworks_finale_July_4_2026.webm" target="_blank" rel="noopener">Wikimedia Commons</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0" target="_blank" rel="noopener">CC BY 4.0</a>. The background is a still frame from the video.</p>
 </main>
+
+<div id="boardView" hidden>
+  <div id="boardTop"><h1 id="boardTitle">Darts scoreboard</h1><div class="row"><button id="boardFull">Full screen</button><button id="boardClose">Close</button></div></div>
+  <div id="boardBody"></div>
+  <p class="muted bmsg" id="boardState" role="status" hidden></p>
+</div>
+<div id="boardMenu" role="dialog" aria-labelledby="boardMenuTitle" hidden><div>
+  <h2 id="boardMenuTitle">Add a scoreboard</h2>
+  <p class="muted">A big scoreboard that shows the points, whose turn it is and the darts just thrown.</p>
+  <button class="primary" id="boardHere">Show it on this screen</button>
+  <p class="muted">To put this screen on a TV with Chrome, open its menu, choose Cast, and pick the TV.</p>
+  <button id="boardOther">Show it on another screen (QR code)</button>
+  <p class="muted" id="boardInfo" role="status" hidden></p>
+  <div id="boardQr" hidden></div>
+  <p class="muted" id="boardLink" hidden></p>
+  <button id="boardCast" hidden>Send to a TV I can cast to</button>
+  <button id="boardMenuClose">Close</button>
+</div></div>
 
 <script>
 const START = 501;
@@ -521,8 +571,10 @@ for (const g of game ? [...past, game] : past) g.date ||= Date.now();
 const SPANS = { 7: '1 week', 30: '1 month', 61: '2 months', 91: '3 months', 183: '6 months', 365: '1 year', 0: 'all time' };
 let span = saved.span ?? 61;   // days of games shown in the progress table
 const HELPER = /^#cam=([\w-]+)$/.exec(location.hash)?.[1];
+const VIEWER = /^#board=([\w-]+)$/.exec(location.hash)?.[1];   // a TV, tablet or phone that only shows the scoreboard
 let camWhere = saved.camWhere || 'front';
 let doubleOut = !!saved.doubleOut;
+let bestCam = !!saved.bestCam;   // a camera that only films, for the best bits video
 let autocount = !!saved.autocount, voice = !!saved.voice, speak = !!saved.speak;
 let showStats = false;
 const picked = new Set();   // names chosen in the bar on the statistics tab; none means everyone
@@ -550,8 +602,8 @@ let history = [];      // earlier game states, for Undo
 let multiplier = 1;
 
 function save() {
-  if (HELPER) return;   // a helper camera keeps nothing of its own
-  try { localStorage.setItem('darts501', JSON.stringify({ roster, order, game, past, mode, practice, span, autocount, camWhere, doubleOut, voice, speak, me, friends, welcomed, streak, invite, plan, deleted, earned, legs })); } catch {}
+  if (HELPER || VIEWER) return;   // a helper camera or a scoreboard screen keeps nothing of its own
+  try { localStorage.setItem('darts501', JSON.stringify({ roster, order, game, past, mode, practice, span, autocount, camWhere, bestCam, doubleOut, voice, speak, me, friends, welcomed, streak, invite, plan, deleted, earned, legs })); } catch {}
 }
 
 function el(tag, props = {}, ...children) {
@@ -788,6 +840,7 @@ function renderSetup() {
   $('streakCount').textContent = streak.count;
   $('streakBadge').setAttribute('aria-label', `${streak.count} day streak`);
   for (const box of document.querySelectorAll('.opt-cam')) box.checked = autocount;
+  for (const box of document.querySelectorAll('.opt-bb')) box.checked = bestCam;
   for (const box of document.querySelectorAll('.opt-voice')) box.checked = voice;
   for (const box of document.querySelectorAll('.opt-speak')) box.checked = speak;
   $('roster').replaceChildren(...roster.map(p => {
@@ -904,6 +957,7 @@ function newGame(players, gameMode, extra = {}) {
   showTab('play');
   if (!autocount) stopCamera();
   else if (!cam.stream) startCamera();
+  startBestCam();
 }
 
 function startGame() {
@@ -1281,6 +1335,7 @@ function throwDart(number, mult, fromCamera = false) {
   }
   const label = number === 0 ? 'Miss' : number === 50 ? 'Bull' : (mult === 3 ? 'T' : mult === 2 ? 'D' : '') + number;
   game.darts.push(label);
+  const thrown = { id: `${game.current}-${player.turns || 0}`, name: player.name, darts: [...game.darts] };
   // 100 or more with one turn's darts is a really good score
   const turnScore = pointsOf(game.darts);
   if (turnScore >= 100 && countsForStreak(player) && !bust) {
@@ -1294,7 +1349,7 @@ function throwDart(number, mult, fromCamera = false) {
   }
   game.message = '';
   multiplier = 1;
-  if (!isX01(game)) { throwOther(number, mult, fromCamera); gameDone(); cameraAfterDart(fromCamera); update(); say(game.message); return; }
+  if (!isX01(game)) { throwOther(number, mult, fromCamera); gameDone(); keepByHand(number, mult, fromCamera, player, thrown); cameraAfterDart(fromCamera); update(); say(game.message); return; }
 
   const left = player.score - points;
   (game.log ||= []).push({
@@ -1315,6 +1370,7 @@ function throwDart(number, mult, fromCamera = false) {
     }
   }
   gameDone();
+  keepByHand(number, mult, fromCamera, player, thrown);
   cameraAfterDart(fromCamera);
   update();
   say(game.message);
@@ -1785,7 +1841,7 @@ async function keepAwake() {
 }
 
 $('flameBtn').onclick = () => $('flame').hidden = true;
-$('undoBtn').onclick = () => { $('wellDone').hidden = true; game = history.pop(); multiplier = 1; cameraResync(); update(); };
+$('undoBtn').onclick = () => { $('wellDone').hidden = true; game = history.pop(); multiplier = 1; film.clips = film.clips.filter(c => !(c.hist > history.length)); cameraResync(); update(); };
 $('startBtn').onclick = () => { startGame(); if (speak && game) startListening(); };
 $('legsSelect').value = legs;
 $('legsSelect').onchange = () => { legs = Number($('legsSelect').value); save(); };
@@ -1808,6 +1864,7 @@ for (const box of document.querySelectorAll('.opt-cam')) box.onchange = () => {
   update();
   checkCamera();
 };
+for (const box of document.querySelectorAll('.opt-bb')) box.onchange = () => { bestCam = box.checked; update(); };
 function cameraNote(text) {
   for (const note of document.querySelectorAll('.camNote')) { note.textContent = text; note.hidden = !text; }
 }
@@ -3006,12 +3063,12 @@ const cameraCount = () => linkStatus(link.helpers.length
   ? `${link.helpers.length + 1} of ${MAX_HELPERS + 1} cameras connected: this phone ${PLACES[camWhere]}${link.helpers.map(h => h.where ? `, one ${PLACES[h.where]}` : '').join('')}.`
   : 'Scan this with the other phone. It needs the internet.');
 
-function showQr(text, box = 'linkQr') {
+function showQr(text, box = 'linkQr', label = 'QR code that adds another camera') {
   const ns = 'http://www.w3.org/2000/svg', cells = qrMatrix(text);
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', `-4 -4 ${cells.length + 8} ${cells.length + 8}`);
   svg.setAttribute('shape-rendering', 'crispEdges');
-  svg.setAttribute('aria-label', 'QR code that adds another camera');
+  svg.setAttribute('aria-label', label);
   const paper = document.createElementNS(ns, 'rect');
   for (const [key, value] of Object.entries({ x: -4, y: -4, width: cells.length + 8, height: cells.length + 8, fill: '#fff' })) paper.setAttribute(key, value);
   const ink = document.createElementNS(ns, 'path');
@@ -3160,13 +3217,17 @@ function dartMap() {
     el('p', { className: 'muted', textContent: `Where your last ${spots.length} camera-counted darts landed.` }), svg);
 }
 
-const REEL_SECONDS = 20, CLIP_SECONDS = 2.5, MOST_CLIPS = 8, FILM_WIDTH = 640, FILM_EVERY = 100;
+const CLIP_SECONDS = 2.5, MOST_CLIPS = 8, FILM_WIDTH = 640, FILM_EVERY = 100;
+// How long the video is: about 20 seconds for 501, 15 for 301, 10 for a quick game
+const REEL_LENGTHS = { 301: 15, 501: 20, 701: 25, quick: 10, high: 10, cricket: 20, clock: 15, bobs: 15, halve: 15, shanghai: 15, knockout: 15 };
+const reelSeconds = () => REEL_LENGTHS[modeOf(game)] || 15;
+const bb = { stream: null };
 const film = { recent: [], clips: [], game: null, canvas: document.createElement('canvas'), busy: false, url: null };
 
 // The last few seconds from this phone's camera, as small pictures
 function filmTick() {
-  const video = $('video');
-  if (!cam.stream || !video.videoWidth || film.busy) return;
+  const video = cam.stream ? $('video') : bb.stream ? $('bbVideo') : null;   // the counting camera, or the one that only films
+  if (!video || !video.videoWidth || film.busy) return;
   film.canvas.width = FILM_WIDTH;
   film.canvas.height = Math.round(FILM_WIDTH * video.videoHeight / video.videoWidth / 2) * 2;
   film.canvas.getContext('2d').drawImage(video, 0, 0, film.canvas.width, film.canvas.height);
@@ -3176,7 +3237,7 @@ function filmTick() {
     film.busy = false;
     if (!picture) return;
     film.recent.push({ at, picture });
-    while (at - film.recent[0].at > CLIP_SECONDS * 1000) film.recent.shift();
+    while (at - film.recent[0].at > (bb.stream && !cam.stream ? 4 : CLIP_SECONDS) * 1000) film.recent.shift();   // darts are tapped in a moment after they land, so keep a little longer
   }, 'image/jpeg', 0.7);
 }
 setInterval(filmTick, FILM_EVERY);
@@ -3190,42 +3251,160 @@ function worth(number, mult, turn, won) {
 }
 
 // Called once a camera dart has been scored
-function keepClip(number, mult, thrown) {
+function keepClip(number, mult, thrown, byHand = false) {
   if (film.game !== game.date) { film.game = game.date; film.clips = []; }
   const turn = pointsOf(thrown.darts), value = worth(number, mult, turn, game.winner !== null);
   // a big turn makes its earlier darts worth showing too
   if (turn >= 100) for (const clip of film.clips) if (clip.turn === thrown.id) clip.value = Math.max(clip.value, 200);
-  const clip = { id: Date.now(), turn: thrown.id, value, treble: number === 20 && mult === 3, pictures: film.recent.map(f => f.picture), angles: [],
+  const filmed = !byHand || (film.recent.length && (cam.stream || bb.stream));   // a dart scored by hand with no camera is drawn on a board instead
+  const clip = { id: Date.now() + film.clips.length / 1000, turn: thrown.id, value, treble: number === 20 && mult === 3, pictures: filmed ? film.recent.map(f => f.picture) : [], angles: [], hist: history.length,
+    ...(filmed ? {} : { call: number === 0 ? 'MISS' : number === 50 || (number === 25 && mult === 2) ? 'BULLSEYE' : number === 25 ? 'OUTER BULL' : mult === 3 ? 'TREBLE ' + number : mult === 2 ? 'DOUBLE ' + number : String(number), spot: virtualSpot(number, mult), before: film.clips.filter(c => c.turn === thrown.id && c.spot).map(c => c.spot) }),
     caption: `${thrown.name}: ${number ? aimName([number, mult]) : 'miss'}${game.winner !== null ? '  GAME SHOT' : turn >= 100 ? `  (${turn})` : ''}` };
   film.clips.push(clip);
   // keep the best, and this turn's darts in case the turn turns out to be a big one
   const spare = film.clips.filter(c => c.turn !== thrown.id || c.value).sort((a, b) => b.value - a.value || b.id - a.id).slice(MOST_CLIPS);
   film.clips = film.clips.filter(c => !spare.includes(c));
-  if (value) for (const helper of link.helpers) helper.send({ type: 'clip', id: clip.id });
+  if (value && !byHand) for (const helper of link.helpers) helper.send({ type: 'clip', id: clip.id });
   showReelBox();
   return clip;
 }
 
-const bestClips = () => film.clips.filter(c => c.value && c.pictures.length).sort((a, b) => b.value - a.value).slice(0, MOST_CLIPS).sort((a, b) => a.id - b.id);
+const bestClips = (most = MOST_CLIPS) => film.clips.filter(c => c.value && (c.pictures.length || c.spot)).sort((a, b) => b.value - a.value).slice(0, most).sort((a, b) => a.id - b.id);
+
+// A dart scored by hand: filmed if a camera is on, otherwise drawn on a board
+function keepByHand(number, mult, fromCamera, player, thrown) {
+  if (fromCamera || player.cpu || ['data', 'autotest'].includes(modeOf(game))) return;
+  keepClip(number, mult, thrown, true);
+}
+
+// The camera that only films: ticked before the game, it fills the best bits video with real pictures
+async function startBestCam() {
+  if (!bestCam || autocount || bb.stream || !game || game.winner !== null || !navigator.mediaDevices?.getUserMedia) return;
+  $('bbBox').hidden = false;
+  $('bbStatus').textContent = 'Starting the best bits camera…';
+  try {
+    bb.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+    $('bbVideo').srcObject = bb.stream;
+    await $('bbVideo').play().catch(() => {});
+    $('bbStatus').textContent = 'The best bits camera is filming. Point it at the board and the thrower.';
+  } catch {
+    bb.stream = null;
+    $('bbStatus').textContent = 'The camera could not start, so the best bits video will show your darts on a drawn board.';
+  }
+}
+function stopBestCam() {
+  bb.stream?.getTracks().forEach(t => t.stop());
+  bb.stream = null;
+  $('bbVideo').srcObject = null;
+  $('bbBox').hidden = true;
+}
+
+// Where a dart that nobody filmed could have landed inside the part of the board it hit
+function virtualSpot(number, mult) {
+  const between = (a, b) => a + Math.random() * (b - a), turn = Math.random() * 2 * Math.PI;
+  let r, degrees;
+  if (number === 50 || (number === 25 && mult === 2)) r = between(0, 5);
+  else if (number === 25) r = between(8, 15);
+  else if (number === 0) r = between(176, 200);
+  else {
+    r = mult === 3 ? between(100.5, 105.5) : mult === 2 ? between(163.5, 168.5) : Math.random() < 0.5 ? between(30, 92) : between(114, 155);
+    degrees = BOARD.indexOf(number) * 18 + between(-5.5, 5.5);
+  }
+  const [x, y] = degrees === undefined ? [r * Math.sin(turn), r * Math.cos(turn)] : polar(r, degrees);
+  return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+}
+
+// A Blade 7 board: black surround, black and cream singles, red and green doubles and trebles
+let boardArt = null;
+function blade7Art() {
+  if (boardArt) return boardArt;
+  const size = 720, art = document.createElement('canvas');
+  art.width = art.height = size;
+  const g = art.getContext('2d'), k = 280 / 212, c = size / 2, wire = '#c9ccd1';
+  const disc = (r, fill) => { g.beginPath(); g.arc(c, c, r * k, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); };
+  disc(212, '#14110f');
+  disc(186, '#0b0b0b');
+  BOARD.forEach((n, i) => {
+    const a0 = (i - 0.5) * Math.PI / 10 - Math.PI / 2, a1 = a0 + Math.PI / 10, dark = i % 2 === 0;
+    const single = dark ? '#16130f' : '#efe3c0', colour = dark ? '#c8201c' : '#0f8a47';
+    for (const [r0, r1, fill] of [[15.9, 99, single], [99, 107, colour], [107, 162, single], [162, 170, colour]]) {
+      g.beginPath(); g.arc(c, c, r1 * k, a0, a1); g.arc(c, c, r0 * k, a1, a0, true); g.closePath();
+      g.fillStyle = fill; g.fill(); g.strokeStyle = wire; g.lineWidth = 1.2; g.stroke();
+    }
+    g.fillStyle = '#f4f4f4'; g.font = `bold ${Math.round(21 * k)}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(n, c + 198 * k * Math.sin(i * Math.PI / 10), c - 198 * k * Math.cos(i * Math.PI / 10));
+  });
+  disc(15.9, '#0f8a47'); g.strokeStyle = wire; g.lineWidth = 1.2; g.stroke();
+  disc(6.35, '#c8201c'); g.stroke();
+  g.beginPath(); g.arc(c, c, 170 * k, 0, 2 * Math.PI); g.lineWidth = 1.6; g.stroke();
+  return boardArt = art;
+}
+
+// A dart in the style of Luke Humphries' darts: silver grooved barrel, black shaft, blue and white flight.
+// The tip is at (x, y); the flight trails off towards the thrower.
+const DART_ANGLE = 35 * Math.PI / 180;
+function drawDart(ctx, x, y, scale, alpha, wobble) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(DART_ANGLE + wobble); ctx.scale(scale * 0.8, scale * 0.8); ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(18, -4, 54, 12);   // shadow
+  ctx.fillStyle = '#cfd3da'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(16, -2.2); ctx.lineTo(16, 2.2); ctx.closePath(); ctx.fill();
+  const metal = ctx.createLinearGradient(0, -6, 0, 6);
+  metal.addColorStop(0, '#5b6270'); metal.addColorStop(0.45, '#e6e9ef'); metal.addColorStop(1, '#3b404a');
+  ctx.fillStyle = metal; ctx.fillRect(16, -5.5, 58, 11);
+  ctx.strokeStyle = 'rgba(20,22,28,.55)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(22 + i * 6, -5.5); ctx.lineTo(22 + i * 6, 5.5); ctx.stroke(); }
+  ctx.fillStyle = '#14161b'; ctx.fillRect(74, -2.6, 34, 5.2);
+  ctx.fillStyle = '#1b64e8'; ctx.beginPath(); ctx.moveTo(104, -2); ctx.lineTo(128, -24); ctx.lineTo(160, -22); ctx.lineTo(146, 0); ctx.lineTo(160, 22); ctx.lineTo(128, 24); ctx.lineTo(104, 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(110, -1.5); ctx.lineTo(130, -12); ctx.lineTo(150, -10); ctx.lineTo(138, 0); ctx.lineTo(150, 10); ctx.lineTo(130, 12); ctx.lineTo(110, 1.5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// One picture of a drawn clip: the dart flies in, sticks, and the score is called. t runs from 0 to 1.
+function drawVirtual(ctx, w, h, clip, t) {
+  ctx.fillStyle = '#0b1612';
+  ctx.fillRect(0, 0, w, h);
+  const side = Math.min(w, h), K = 280 / 212, spot = ([x, y]) => [360 + x * K, 372 - y * K];
+  ctx.save();
+  ctx.translate((w - side) / 2, (h - side) / 2);
+  ctx.scale(side / 720, side / 720);
+  ctx.drawImage(blade7Art(), 0, 12);
+  for (const earlier of clip.before || []) drawDart(ctx, ...spot(earlier), 1, 1, 0);
+  const [sx, sy] = spot(clip.spot), land = 0.65;
+  if (t < land) {
+    const x = t / land, away = Math.pow(1 - x, 3);   // quick at first, then slowing as it arrives
+    drawDart(ctx, sx + Math.cos(DART_ANGLE) * away * 520, sy + Math.sin(DART_ANGLE) * away * 520, 1 + away * 0.7, Math.min(1, x * 4), 0);
+  } else {
+    const q = (t - land) / (1 - land);
+    drawDart(ctx, sx, sy, 1, 1, Math.sin(q * 34) * Math.exp(-q * 9) * 0.06);
+    if (q < 0.3) { ctx.strokeStyle = `rgba(242,193,78,${1 - q / 0.3})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(sx, sy, 10 + q / 0.3 * 70, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(46 * Math.min(1, 0.6 + q * 4))}px sans-serif`;
+    ctx.fillStyle = '#000'; ctx.fillText(clip.call, 362, 42);
+    ctx.fillStyle = '#f2c14e'; ctx.fillText(clip.call, 360, 40);
+  }
+  ctx.restore();
+}
 
 function showReelBox() {
   const ready = game && film.game === game.date && bestClips().length;
   $('reelBox').hidden = HELPER || !ready;
+  if (ready && $('reel').hidden) $('reelStatus').textContent = `About ${reelSeconds()} seconds of your best darts.`;
 }
 
 // Plays the best clips on to a canvas and records that as one video
 async function makeReel() {
-  const clips = bestClips();
+  const clips = bestClips(Math.max(1, Math.round(reelSeconds() / 2.5)));
   const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
   if (!clips.length || !type) { $('reelStatus').textContent = 'This browser cannot make videos.'; return; }
   $('reelBtn').disabled = true;
   const sound = window.AudioContext && new AudioContext();   // made on the button press, so phones allow it
   sound?.resume();
   $('reelStatus').textContent = 'Editing your best bits…';
-  const first = await createImageBitmap(clips[0].pictures[0]);
+  const filmedClip = clips.find(c => c.pictures.length);
+  const first = filmedClip ? await createImageBitmap(filmedClip.pictures[0]) : null;
   const canvas = document.createElement('canvas');
-  canvas.width = first.width;
-  canvas.height = first.height;
+  canvas.width = first ? first.width : 720;   // a video of drawn darts is square
+  canvas.height = first ? first.height : 720;
   const ctx = canvas.getContext('2d');
   const stream = canvas.captureStream(30);
   const track = sound?.createMediaStreamDestination();
@@ -3234,7 +3413,7 @@ async function makeReel() {
   recorder.ondataavailable = e => e.data.size && parts.push(e.data);
   const done = new Promise(r => recorder.onstop = r);
   // a few clips play slower, but never for more than four seconds each
-  const each = Math.min(REEL_SECONDS / clips.length, 4);
+  const each = Math.min(reelSeconds() / clips.length, 6);
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
@@ -3246,13 +3425,14 @@ async function makeReel() {
     const images = await Promise.all(views.flat().map(p => createImageBitmap(p)));
     const from = n * each * 1000;
     // the dart has landed about two thirds of the way through this camera's own pictures
-    if (track) effect(sound, track, effectFor(clip.value), each * 0.65 / views.length);
-    if (track && clip.treble) applause(sound, track, each * 0.65 / views.length + 0.2);
+    const spread = Math.max(1, views.length);
+    if (track) effect(sound, track, effectFor(clip.value), each * 0.65 / spread);
+    if (track && clip.treble) applause(sound, track, each * 0.65 / spread + 0.2);
     for (;;) {
       const into = performance.now() - started - from;
       if (into >= each * 1000) break;
-      const image = images[Math.min(images.length - 1, Math.max(0, Math.floor(into / (each * 1000) * images.length)))];
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      if (images.length) ctx.drawImage(images[Math.min(images.length - 1, Math.max(0, Math.floor(into / (each * 1000) * images.length)))], 0, 0, canvas.width, canvas.height);
+      else drawVirtual(ctx, canvas.width, canvas.height, clip, into / (each * 1000));
       ctx.fillStyle = 'rgba(0,0,0,.65)';
       ctx.fillRect(0, canvas.height - 56, canvas.width, 56);
       ctx.fillStyle = '#f2c14e';
@@ -4793,6 +4973,7 @@ function renderStats() {
 $('statsBtn').onclick = () => showTab('stats');
 
 function update() {
+  queueMicrotask(sendBoard);
   queueMicrotask(showReelBox);
   queueMicrotask(placeLinkBox);   // after the screen has been drawn
   save();
@@ -4832,7 +5013,131 @@ function update() {
   if (listener && (!game || showStats || showBadges || showCards || showModes || showShare || showFriends)) { listener.abort(); listener = null; }
   scheduleComputer();
   if (!game) stopCamera();
+  if (bb.stream && (!game || game.winner !== null || autocount)) stopBestCam();
   keepAwake();
+}
+
+/* ---------- Scoreboard: a big display for a TV, tablet or second phone ---------- */
+const board = { peer: null, viewers: [], here: false };
+const scoreText = p => p.out ? 'Out' : modeOf(game) !== 'clock' ? p.score : p.score === 21 ? 'Done' : p.score === 20 ? 'Bull' : p.score + 1;
+
+function boardSnapshot() {
+  if (!game) return null;
+  const m = modeOf(game);
+  return {
+    title: $('turnTitle').dataset.base || '', msg: game.message || '', over: game.winner !== null,
+    darts: [0, 1, 2].map(i => game.darts[i] || '–'),
+    players: game.players.map((p, i) => ({
+      name: p.name, score: scoreText(p), last: p.last || '', avg: averageNow(i) || '',
+      active: i === game.current, winner: game.winner === i,
+      marks: m === 'cricket' ? CRICKET.map(n => [n === 25 ? 'Bull' : n, p.marks?.[n] || 0]) : null
+    }))
+  };
+}
+
+// Draws a scoreboard. Everything is plain text, so nothing that arrives from the other device can run.
+function drawBoard(snap) {
+  const text = (v, max = 60) => String(v ?? '').slice(0, max);
+  if (!snap || !Array.isArray(snap.players)) {
+    $('boardTitle').textContent = 'Darts scoreboard';
+    $('boardBody').replaceChildren(el('p', { className: 'bmsg', textContent: 'Waiting for a game to start…' }));
+    return;
+  }
+  const players = snap.players.slice(0, 20);
+  $('boardTitle').textContent = text(snap.title, 120);
+  $('boardBody').replaceChildren(
+    el('div', { id: 'boardPlayers', className: players.length > 6 ? 'many' : '' }, ...players.map(p => el('div', { className: 'bp' + (p.winner ? ' won' : p.active && !snap.over ? ' active' : '') },
+      el('div', { className: 'nm', textContent: text(p.name, 30) }),
+      el('div', { className: 'sc', textContent: text(p.score, 8) }),
+      ...(Array.isArray(p.marks) ? [el('div', { className: 'mk', textContent: p.marks.slice(0, 7).map(([n, k]) => text(n, 4) + ' ' + (['·', '/', 'X', '✓'][k] || '·')).join('   ') })] : []),
+      el('div', { className: 'sub', textContent: [p.last ? 'Last turn: ' + text(p.last, 12) : '', p.avg ? 'Average ' + text(p.avg, 8) : ''].filter(Boolean).join(' · ') })))),
+    el('div', { id: 'boardDarts' }, ...[0, 1, 2].map(i => el('div', { textContent: text(snap.darts?.[i] ?? '–', 8) }))),
+    el('p', { className: 'bmsg', textContent: text(snap.msg, 200) }));
+}
+
+function sendBoard() {
+  if (VIEWER) return;
+  const snap = boardSnapshot();
+  if (board.here) drawBoard(snap);
+  for (const v of board.viewers) if (v.open) v.send({ type: 'board', snap });
+  if (board.info) boardInfo();
+}
+
+const boardLink = () => `${location.origin}${location.pathname}#board=${board.id}`;
+function boardInfo() {
+  board.info = true;
+  $('boardInfo').hidden = false;
+  $('boardInfo').textContent = board.viewers.length ? `${board.viewers.length} screen${board.viewers.length > 1 ? 's' : ''} showing the scoreboard.` : 'Scan this with the other screen, or type the address in its browser. Both screens need the internet.';
+}
+
+async function startBoardLink() {
+  if (board.peer && !board.peer.destroyed) { $('boardQr').hidden = !$('boardQr').hidden; $('boardLink').hidden = $('boardQr').hidden; return; }
+  $('boardInfo').hidden = false;
+  $('boardInfo').textContent = 'Getting a code…';
+  try { await loadPeer(); } catch { $('boardInfo').textContent = 'Could not connect. Check the internet and try again.'; return; }
+  board.id = 'darts501-board-' + newId();
+  board.peer = new Peer(board.id);
+  board.peer.on('open', () => {
+    showQr(boardLink(), 'boardQr', 'QR code that opens the scoreboard');
+    $('boardQr').hidden = false;
+    $('boardLink').hidden = false;
+    $('boardLink').textContent = boardLink();
+    $('boardCast').hidden = !window.PresentationRequest;
+    boardInfo();
+  });
+  board.peer.on('connection', viewer => {
+    viewer.on('open', () => {
+      if (board.viewers.length >= 8) { viewer.close(); return; }
+      board.viewers.push(viewer);
+      viewer.send({ type: 'board', snap: boardSnapshot() });
+      boardInfo();
+    });
+    viewer.on('close', () => { board.viewers = board.viewers.filter(v => v !== viewer); boardInfo(); });
+  });
+  board.peer.on('disconnected', () => board.peer.reconnect());
+  board.peer.on('error', () => { if (!board.viewers.length) { board.peer.destroy(); board.peer = null; $('boardInfo').textContent = 'Could not connect. Press the button to try again.'; } });
+}
+
+function openBoard(here) {
+  board.here = here;
+  $('boardView').hidden = !here;
+  $('boardMenu').hidden = true;
+  if (here) { drawBoard(boardSnapshot()); $('boardClose').hidden = false; $('boardView').requestFullscreen?.().catch(() => {}); }
+}
+$('boardBtn').onclick = () => { $('boardMenu').hidden = false; };
+$('boardMenuClose').onclick = () => { $('boardMenu').hidden = true; };
+$('boardHere').onclick = () => openBoard(true);
+$('boardOther').onclick = startBoardLink;
+$('boardClose').onclick = () => { board.here = false; $('boardView').hidden = true; if (document.fullscreenElement) document.exitFullscreen?.(); };
+$('boardFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $('boardView').requestFullscreen?.().catch(() => {}); };
+$('boardCast').onclick = async () => {
+  try { await new PresentationRequest([boardLink()]).start(); }
+  catch { $('boardInfo').textContent = 'No TV was chosen, or this browser cannot send to one. Use the QR code, or the Cast option in Chrome\'s menu.'; }
+};
+addEventListener('keydown', e => { if (e.key === 'Escape' && board.here && !document.fullscreenElement) $('boardClose').click(); });
+
+// This screen was opened from the scoreboard's QR code or address: it only shows the scoreboard
+function startViewer() {
+  document.body.classList.add('viewer');
+  $('boardView').hidden = false;
+  $('boardClose').hidden = true;
+  drawBoard(null);
+  navigator.wakeLock?.request('screen').catch(() => {});
+  const state = text => { $('boardState').textContent = text; $('boardState').hidden = !text; };
+  const connect = async () => {
+    state('Connecting to the scoreboard…');
+    try { await loadPeer(); } catch { state('Could not connect. Check the internet.'); setTimeout(connect, 4000); return; }
+    const peer = new Peer();
+    let retry = () => { retry = () => {}; peer.destroy(); setTimeout(connect, 3000); };
+    peer.on('error', () => { state('Could not reach the scoreboard. Trying again…'); retry(); });
+    peer.on('open', () => {
+      const host = peer.connect(VIEWER, { reliable: true });
+      host.on('open', () => state(''));
+      host.on('data', data => { if (data?.type === 'board') drawBoard(data.snap); });
+      host.on('close', () => { state('The scoreboard stopped. Trying again…'); retry(); });
+    });
+  };
+  connect();
 }
 
 /* ---------- Share: QR code and friends ---------- */
@@ -5090,22 +5395,24 @@ $('linkBtn').onclick = () => {
 window.addEventListener('hashchange', addFromAddress);
 $('welcome').hidden = welcomed;
 $('welcomeBtn').onclick = () => { welcomed = true; $('welcome').hidden = true; save(); };
-checkStreak();
+if (!VIEWER) checkStreak();
 update();
 addFromAddress();
 if (game && game.winner !== null) celebrated = game.date;
 document.addEventListener('pointerdown', soundReady);
-if (HELPER) startHelper();
+if (VIEWER) startViewer();
+else if (HELPER) startHelper();
 else if (GUEST) startGuest();
 else {
   if (invite) openInvite();
   else tellDeleted();
   if (autocount && game && game.winner === null) startCamera();
+  if (game && game.winner === null) startBestCam();
 }
 // A newer version replaces this one by itself, so the app never has to be added again.
 // Only between games, so nothing is interrupted.
 async function checkUpdate() {
-  if (HELPER || game || location.protocol !== 'https:') return;
+  if (HELPER || VIEWER || game || location.protocol !== 'https:') return;
   try {
     const head = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
     const latest = Date.parse(head.headers.get('Last-Modified'));

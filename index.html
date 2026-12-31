@@ -481,7 +481,7 @@
       </select>
       <label for="sponsorInput">Brought to you by (shown on the title slide)</label>
       <input type="text" id="sponsorInput" maxlength="40" placeholder="Leave empty for none">
-      <p class="muted">Music: “Shine Blitz” by zesona and “Happy Beat” by burabotti, both free to use (CC0), from OpenGameArt.</p>
+      <p class="muted">Music: “Shine Blitz” by zesona and “Happy Beat” by burabotti, both free to use (CC0), from OpenGameArt. Intro tune: “News Jingle” by copyc4t, CC-BY 3.0 (opengameart.org/content/news-jingle).</p>
       <video id="reel" controls playsinline hidden></video>
       <button id="reelShare" hidden>Send to friends</button>
       <a id="reelSave" hidden>Download to my phone</a>
@@ -3359,31 +3359,6 @@ function drawIntro(ctx, w, h, t) {
 }
 
 // The first four seconds: a made-up news desk, "Darts News", over a faded board
-// The presenter's mouth: the real mouth from the picture, squashed and stretched to follow the letters of the line
-const MOUTH = { x: 830, y: 267, w: 66, h: 46 };   // where his mouth is in the 1672 x 941 picture
-let mouthKit = null;
-function moveMouth(ctx, desk, w, h, letter, t) {
-  if (desk.naturalWidth !== 1672 || desk.naturalHeight !== 941) return;
-  if (!mouthKit) {
-    const patch = document.createElement('canvas');
-    patch.width = MOUTH.w; patch.height = MOUTH.h;
-    const p = patch.getContext('2d');
-    p.drawImage(desk, MOUTH.x - MOUTH.w / 2, MOUTH.y - MOUTH.h / 2, MOUTH.w, MOUTH.h, 0, 0, MOUTH.w, MOUTH.h);
-    const skin = p.getImageData(MOUTH.w / 2, MOUTH.h - 2, 1, 1).data;   // the chin, for filling in behind the lips
-    p.globalCompositeOperation = 'destination-in';
-    const soft = p.createRadialGradient(MOUTH.w / 2, MOUTH.h / 2, MOUTH.h * 0.25, MOUTH.w / 2, MOUTH.h / 2, MOUTH.h * 0.55);
-    soft.addColorStop(0, 'rgba(0,0,0,1)'); soft.addColorStop(1, 'rgba(0,0,0,0)');
-    p.fillStyle = soft; p.fillRect(0, 0, MOUTH.w, MOUTH.h);
-    mouthKit = { patch, skin: `${skin[0]},${skin[1]},${skin[2]}` };
-  }
-  const k = Math.max(w / desk.naturalWidth, h / desk.naturalHeight), ox = (w - desk.naturalWidth * k) / 2, oy = (h - desk.naturalHeight * k) / 2;
-  const x = ox + MOUTH.x * k, y = oy + MOUTH.y * k;
-  // his jaw drops for vowels and comes back to the picture's own mouth for the other sounds and the gaps between words
-  const target = /[aeiouAEIOU]/.test(letter) ? 1.45 : letter === ' ' || /[mbpMBP]/.test(letter) ? 1 : 1.15;
-  const open = 1 + (target - 1) * (0.7 + 0.3 * Math.abs(Math.sin(t * 90)));
-  ctx.drawImage(mouthKit.patch, x - MOUTH.w / 2 * k, y - MOUTH.h / 2 * k, MOUTH.w * k, MOUTH.h * k * open);   // top lip stays, the lower lip and jaw move down
-}
-
 function drawTitleSlide(ctx, w, h, t) {
   ctx.fillStyle = '#0a1230';
   ctx.fillRect(0, 0, w, h);
@@ -3399,7 +3374,6 @@ function drawTitleSlide(ctx, w, h, t) {
   const slide = Math.min(1, t * 5), names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || 'the players';
   const spoken = `Here are some best bits of ${who}`, typedCount = Math.floor(Math.min(1, Math.max(0, (t - 0.25) * 2.2)) * spoken.length);
-  if (desk && typedCount > 0 && typedCount < spoken.length) moveMouth(ctx, desk, w, h, spoken[typedCount - 1], t);   // he talks while the line is being said
   ctx.save();
   ctx.textBaseline = 'middle';
   // the Darts News badge
@@ -3705,15 +3679,20 @@ async function makeReel() {
   await icon.decode().catch(() => {});
   const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
   const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
+  const jingle = sound && keys.length ? await loadSong(sound, 'news') : null;   // the Darts News tune over the opening picture
   recorder.start();
   if (track && songs.length && songs.every(Boolean)) {
     const total = OPENING + each * clips.length + OUTRO_SECONDS;
     if (songs.length === 2 && clips.length > 1) {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
-      playSong(sound, track, songs[0], cut + 0.3, { fadeIn: 0.6, fadeOut: 0.5 });
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
+      playSong(sound, track, songs[0], cut + 0.3 - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5 });
       playSong(sound, track, songs[1], total - cut, { from: cut });
-    } else playSong(sound, track, songs[0], total);
+    } else {
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
+      playSong(sound, track, songs[0], total - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.02 });
+    }
   }
   const started = performance.now();
   film.desk = await loadDesk();
@@ -3838,7 +3817,7 @@ function effect(context, out, kind, at = 0) {
   (tunes[kind] || []).forEach((pitch, i) => note(context, out, pitch, at + 0.15 + i * 0.11, kind === 'win' && i === 6 ? 0.6 : 0.18));
 }
 // The music is two free songs (CC0, credited under the video), from OpenGameArt. Each starts right on a beat.
-const SONGS = { a: 'music.ogg', b: 'music2.ogg' };
+const SONGS = { a: 'music.ogg', b: 'music2.ogg', news: 'jingle.ogg' };
 const songData = {};
 async function loadSong(context, key = 'a') {
   try {

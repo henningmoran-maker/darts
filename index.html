@@ -986,7 +986,7 @@ function renderEvent() {
   const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
   card.replaceChildren(
     el('h2', { textContent: "🎆 New Year's Eve event" }),
-    el('p', { textContent: 'Play 501 against the computer players below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
+    el('p', { textContent: 'Play 501 against the event opponents below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' }),
     ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name}. Pick an opponent:` }),
       ...EVENT_OPPONENTS.map(o => el('button', { textContent: `${o[0]} · about ${o[1]} a turn`, onclick: () => startEvent(me.id, o) }))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]));

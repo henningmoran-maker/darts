@@ -472,6 +472,7 @@
       <h2>Best bits video</h2>
       <button class="primary" id="reelBtn">Make my best bits video</button>
       <p class="muted" id="reelStatus" role="status">A short video of your best darts.</p>
+      <p class="muted">Music: “Shine Blitz” by zesona, free to use (CC0), from OpenGameArt.</p>
       <video id="reel" controls playsinline hidden></video>
       <button id="reelShare" hidden>Send to friends</button>
       <a id="reelSave" hidden>Download to my phone</a>
@@ -3222,6 +3223,32 @@ const CLIP_SECONDS = 2.5, MOST_CLIPS = 8, FILM_WIDTH = 640, FILM_EVERY = 100;
 const REEL_LENGTHS = { 301: 15, 501: 20, 701: 25, quick: 10, high: 10, cricket: 20, clock: 15, bobs: 15, halve: 15, shanghai: 15, knockout: 15 };
 const reelSeconds = () => REEL_LENGTHS[modeOf(game)] || 15;
 const bb = { stream: null };
+const TITLE_SECONDS = 4;   // the title slide at the start of the video
+
+// The first four seconds: the title, over a faded board
+function drawTitle(ctx, w, h, t) {
+  ctx.fillStyle = '#0b1612';
+  ctx.fillRect(0, 0, w, h);
+  const side = Math.min(w, h);
+  ctx.globalAlpha = 0.22;
+  ctx.drawImage(blade7Art(), (w - side) / 2, (h - side) / 2 + side * 0.017, side, side);
+  ctx.globalAlpha = 1;
+  const fade = Math.min(1, t * 4), rise = (1 - Math.min(1, t * 3)) * side * 0.05;
+  ctx.save();
+  ctx.globalAlpha = fade * (t > 0.92 ? (1 - t) / 0.08 : 1);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(side * 0.1)}px sans-serif`;
+  ctx.fillStyle = '#000';
+  ctx.fillText('Best bits video', w / 2 + 3, h / 2 - side * 0.03 + rise + 3);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillText('Best bits video', w / 2, h / 2 - side * 0.03 + rise);
+  ctx.font = `${Math.round(side * 0.04)}px sans-serif`;
+  ctx.fillStyle = '#f3f1e7';
+  const names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))].join(', ') : '';
+  ctx.fillText(`${names ? names + ' · ' : ''}${game ? MODES[modeOf(game)]?.[0] || '' : ''} · ${new Date().toLocaleDateString()}`, w / 2, h / 2 + side * 0.07 + rise);
+  ctx.restore();
+}
 const film = { recent: [], clips: [], game: null, canvas: document.createElement('canvas'), busy: false, url: null };
 
 // The last few seconds from this phone's camera, as small pictures
@@ -3340,22 +3367,40 @@ function blade7Art() {
   return boardArt = art;
 }
 
-// A dart in the style of Luke Humphries' darts: silver grooved barrel, black shaft, blue and white flight.
+// Luke Humphries' darts, drawn from the picture: long black point, silver barrel with fine grooves and blue and gold rings,
+// black shaft, and a dark blue flight with gold and light blue brush strokes and the LH mark.
 // The tip is at (x, y); the flight trails off towards the thrower.
-const DART_ANGLE = 35 * Math.PI / 180;
+const DART_ANGLE = Math.PI / 2;   // straight on: the dart points up at the board and its flight trails straight down
 function drawDart(ctx, x, y, scale, alpha, wobble) {
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(DART_ANGLE + wobble); ctx.scale(scale * 0.8, scale * 0.8); ctx.globalAlpha = alpha;
-  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(18, -4, 54, 12);   // shadow
-  ctx.fillStyle = '#cfd3da'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(16, -2.2); ctx.lineTo(16, 2.2); ctx.closePath(); ctx.fill();
+  ctx.translate(x, y); ctx.rotate(DART_ANGLE + wobble); ctx.scale(scale * 0.55, scale * 0.55); ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(30, 1, 62, 8);   // shadow
+  // long black point
+  ctx.fillStyle = '#16181c'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(34, -2.4); ctx.lineTo(34, 2.4); ctx.closePath(); ctx.fill();
+  // silver barrel
   const metal = ctx.createLinearGradient(0, -6, 0, 6);
-  metal.addColorStop(0, '#5b6270'); metal.addColorStop(0.45, '#e6e9ef'); metal.addColorStop(1, '#3b404a');
-  ctx.fillStyle = metal; ctx.fillRect(16, -5.5, 58, 11);
-  ctx.strokeStyle = 'rgba(20,22,28,.55)'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(22 + i * 6, -5.5); ctx.lineTo(22 + i * 6, 5.5); ctx.stroke(); }
-  ctx.fillStyle = '#14161b'; ctx.fillRect(74, -2.6, 34, 5.2);
-  ctx.fillStyle = '#1b64e8'; ctx.beginPath(); ctx.moveTo(104, -2); ctx.lineTo(128, -24); ctx.lineTo(160, -22); ctx.lineTo(146, 0); ctx.lineTo(160, 22); ctx.lineTo(128, 24); ctx.lineTo(104, 2); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(110, -1.5); ctx.lineTo(130, -12); ctx.lineTo(150, -10); ctx.lineTo(138, 0); ctx.lineTo(150, 10); ctx.lineTo(130, 12); ctx.lineTo(110, 1.5); ctx.closePath(); ctx.fill();
+  metal.addColorStop(0, '#6d7482'); metal.addColorStop(0.45, '#eef0f4'); metal.addColorStop(1, '#4a505c');
+  ctx.fillStyle = metal; ctx.fillRect(34, -5.6, 62, 11.2);
+  ctx.strokeStyle = 'rgba(25,28,36,.5)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 26; i++) { const gx = 36 + i * 2.3; ctx.beginPath(); ctx.moveTo(gx, -5.6); ctx.lineTo(gx, 5.6); ctx.stroke(); }   // fine grooves
+  const ring = (from, width, colour) => { ctx.fillStyle = colour; ctx.fillRect(from, -5.8, width, 11.6); };
+  ring(50, 5, '#1d5fd8'); ring(57, 1.6, '#e6b94a'); ring(70, 6, '#1d5fd8'); ring(78, 1.6, '#e6b94a'); ring(88, 5, '#1d5fd8');   // blue and gold rings
+  // black shaft
+  ctx.fillStyle = '#101216'; ctx.fillRect(96, -2.8, 32, 5.6);
+  ctx.fillStyle = '#c9ccd2'; ctx.fillRect(104, -0.7, 14, 1.4);
+  // flight: dark blue with strokes
+  const flight = () => { ctx.beginPath(); ctx.moveTo(124, -2); ctx.lineTo(146, -26); ctx.lineTo(182, -24); ctx.lineTo(166, 0); ctx.lineTo(182, 24); ctx.lineTo(146, 26); ctx.lineTo(124, 2); ctx.closePath(); };
+  const sky = ctx.createLinearGradient(124, -26, 182, 26);
+  sky.addColorStop(0, '#0d2268'); sky.addColorStop(0.5, '#1c48c4'); sky.addColorStop(1, '#0a1a55');
+  flight(); ctx.fillStyle = sky; ctx.fill();
+  ctx.save(); flight(); ctx.clip();
+  ctx.lineCap = 'round';
+  for (const [x1, y1, x2, y2, w, colour] of [[128, 14, 170, -18, 3.2, '#f0c24a'], [132, 20, 176, -10, 2, '#f7d97a'], [136, -12, 172, 14, 5, '#5aa2ff'], [140, 6, 178, 20, 2.4, '#f0c24a']]) {
+    ctx.strokeStyle = colour; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('LH', 152, 0);
   ctx.restore();
 }
 
@@ -3393,7 +3438,7 @@ function showReelBox() {
 
 // Plays the best clips on to a canvas and records that as one video
 async function makeReel() {
-  const clips = bestClips(Math.max(1, Math.round(reelSeconds() / 2.5)));
+  const clips = bestClips(Math.max(1, Math.round((reelSeconds() - TITLE_SECONDS) / 2.5)));
   const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
   if (!clips.length || !type) { $('reelStatus').textContent = 'This browser cannot make videos.'; return; }
   $('reelBtn').disabled = true;
@@ -3413,17 +3458,25 @@ async function makeReel() {
   recorder.ondataavailable = e => e.data.size && parts.push(e.data);
   const done = new Promise(r => recorder.onstop = r);
   // a few clips play slower, but never for more than four seconds each
-  const each = Math.min(reelSeconds() / clips.length, 6);
+  const each = Math.min((reelSeconds() - TITLE_SECONDS) / clips.length, 6);
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
+  const song = sound ? await loadSong(sound) : null;
   recorder.start();
-  if (track) music(sound, track, each * clips.length);
+  if (track && song) playSong(sound, track, song, TITLE_SECONDS + each * clips.length);
   const started = performance.now();
+  // the title slide
+  for (;;) {
+    const into = performance.now() - started;
+    if (into >= TITLE_SECONDS * 1000) break;
+    drawTitle(ctx, canvas.width, canvas.height, into / (TITLE_SECONDS * 1000));
+    await new Promise(r => setTimeout(r, 33));
+  }
   for (const [n, clip] of clips.entries()) {
     const views = [clip.pictures, ...clip.angles].filter(v => v.length);   // other cameras' angles follow this one's
     const images = await Promise.all(views.flat().map(p => createImageBitmap(p)));
-    const from = n * each * 1000;
+    const from = (TITLE_SECONDS + n * each) * 1000;
     // the dart has landed about two thirds of the way through this camera's own pictures
     const spread = Math.max(1, views.length);
     if (track) effect(sound, track, effectFor(clip.value), each * 0.65 / spread);
@@ -3464,7 +3517,7 @@ async function makeReel() {
   $('reelSave').hidden = false;
   // phones can hand the file to WhatsApp, Messages, AirDrop and so on; elsewhere save it and attach it
   $('reelShare').hidden = !navigator.canShare?.({ files: [reelFile()] });
-  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(clips.length * each)} seconds.`;
+  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(TITLE_SECONDS + clips.length * each)} seconds.`;
   $('reelBtn').disabled = false;
 }
 $('reelBtn').onclick = makeReel;
@@ -3484,22 +3537,29 @@ function note(context, out, pitch, at, length, wave = 'triangle', loud = 0.2) {
   tone.stop(start + length + 0.02);
 }
 
-// kind: 'win', 'big' (bull or 100+ turn) or 'good' (40 or more); the thud is the dart landing
+// kind: 'win', 'big' (bull or 100+ turn) or 'good' (40 or more); there is no sound for the dart landing
 function effect(context, out, kind, at = 0) {
-  note(context, out, 160, at, 0.14, 'sine', 0.7);
   const tunes = { good: [660, 880], big: [523, 659, 784, 1047], win: [523, 659, 784, 1047, 784, 1047, 1319] };
   (tunes[kind] || []).forEach((pitch, i) => note(context, out, pitch, at + 0.15 + i * 0.11, kind === 'win' && i === 6 ? 0.6 : 0.18));
 }
-function music(context, out, seconds) {
-  const beat = 0.5;   // 120 beats a minute
-  const chords = [[110, 220, 262, 330], [87.3, 175, 220, 262], [130.8, 262, 330, 392], [98, 196, 247, 294]];
-  for (let i = 0; i * beat < seconds; i++) {
-    const [bass, ...chord] = chords[Math.floor(i / 4) % chords.length], at = i * beat;
-    note(context, out, 120, at, 0.12, 'sine', 0.22);                        // drum
-    note(context, out, bass * 2, at + beat / 2, 0.2, 'triangle', 0.12);     // bass, off the beat
-    note(context, out, chord[i % 3] * 2, at, 0.22, 'square', 0.025);        // tune
-    note(context, out, chord[(i + 1) % 3] * 2, at + beat / 2, 0.22, 'square', 0.025);
-  }
+// The music is a free song (CC0, see the credit under the video): "Shine Blitz" by zesona, from OpenGameArt
+let songData = null;
+async function loadSong(context) {
+  try {
+    songData ||= await (await fetch('music.ogg')).arrayBuffer();
+    return await context.decodeAudioData(songData.slice(0));
+  } catch { return null; }   // a browser that cannot play it just goes without music
+}
+function playSong(context, out, song, seconds, loud = 0.4) {
+  const source = context.createBufferSource(), level = context.createGain(), at = context.currentTime;
+  source.buffer = song;
+  source.loop = true;
+  level.gain.setValueAtTime(loud, at);
+  level.gain.setValueAtTime(loud, at + Math.max(0, seconds - 1.2));
+  level.gain.linearRampToValueAtTime(0.0001, at + seconds);   // fades out at the end
+  source.connect(level).connect(out);
+  source.start(at);
+  source.stop(at + seconds + 0.05);
 }
 // Ten seconds of music and clapping for whoever has won
 let fanfare = null;
@@ -3509,7 +3569,7 @@ function victory() {
   const out = fanfare = audio.createGain();
   out.connect(audio.destination);
   effect(audio, out, 'win');
-  music(audio, out, 10);
+  loadSong(audio).then(song => { if (song && fanfare === out) playSong(audio, out, song, 10); });
   for (const at of [0.2, 4, 8]) applause(audio, out, at);
   setTimeout(() => out.disconnect(), 10500);
 }

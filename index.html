@@ -281,7 +281,7 @@
   <button id="backBtn" hidden>&larr; Back</button>
   <button id="downloadBtn">Download</button>
   <h1>Darts</h1>
-  <div id="nyeBanner" role="status">🎆 Happy New Year's Eve! Midnight is in <span id="nyeClock"></span> 🎆</div>
+  <div id="nyeBanner" role="status">🎆 <span id="nyeText">Happy New Year's Eve! Midnight is in</span> <span id="nyeClock"></span> 🎆</div>
   <nav>
     <button id="playTab">Play</button>
     <button id="modesTab">Game modes</button>
@@ -1076,10 +1076,13 @@ const computerMode = () => isX01({ mode }) ? mode : '501';
 
 /* ---------- New Year's Eve event: all day on 31 December 2026 ----------
    Play against computer players for double Dart Pro Points and double points for use. */
-const EVENT_DAY = '2026-12-31';
-// The event runs from the start of 31 December until the fireworks clip has finished (it is 94 seconds long) just after midnight
-const EVENT_END = new Date(2027, 0, 1).getTime() + 95 * 1000;
-const eventToday = () => Date.now() < EVENT_END && (new Date().toLocaleDateString('en-CA') === EVENT_DAY || Date.now() >= new Date(2027, 0, 1).getTime());
+const EVENT_DAY = '2026-12-31', EVENT_DAYS = [EVENT_DAY, '2027-01-01'];
+// The event runs from the start of 31 December to midnight at the end of 1 January; the fireworks clip (94 seconds long) plays just after the turn of the year
+const EVENT_END = new Date(2027, 0, 2).getTime();
+const FIREWORKS_END = new Date(2027, 0, 1).getTime() + 95 * 1000;
+const eventToday = () => Date.now() < EVENT_END && EVENT_DAYS.includes(new Date().toLocaleDateString('en-CA'));
+const newYearHere = () => Date.now() >= new Date(2027, 0, 1).getTime();
+const eventName = () => newYearHere() ? "New Year" : "New Year's Eve";
 const FIRST_NAMES = ['Mia','Jack','Sofia','Liam','Ava','Noah','Ella','Leo','Zoe','Max','Ruby','Finn','Isla','Ben','Lily','Sam','Evie','Tom','Grace','Joe','Maya','Alex','Nina','Dan','Cara','Ollie','Tess','Ryan','Beth','Luke','Hana','Kai','Rosa','Theo','Faye','Jude','Iris','Ned','Pia','Cal','Amy','Ali','Anna','Adam','Alfie','Archie','Bella','Billy','Blake','Cleo','Chloe','Cody','Daisy','Dylan','Elsie','Emma','Eli','Erin','Ethan','Fred','Freya','Gabe','Gemma','Harry','Holly','Hugo','Ivy','Jade','Jake','Jess','Jon','Josh','Kate','Kira','Kyle','Lara','Lola','Luca','Lucy','Mae','Mark','Matt','Mel','Milo','Molly','Nate','Nell','Nick','Olive','Omar','Owen','Paige','Pete','Poppy','Rhys','Rob','Rory','Rose','Ross','Sara','Seth','Skye','Stan','Tara','Toby','Tia','Troy','Vera','Will','Zack','Abby','Ada','Aiden','Alba','Amir','Andy','Ari','Asha','Axel','Bea','Bo','Brad','Cory','Dale','Dara','Deb','Drew','Ed','Elle','Eve','Flo','Gus','Hal','Ian','Ida','Ira','Jan','Jay','Jem','Joy','Kim','Kit','Lee','Len','Liv','Lou','Mac','Meg','Mo','Nia','Noel','Ola','Pam','Pat','Rae','Ray','Rex','Rio','Roy','Sky','Sol','Tam','Ted','Tim','Una','Val','Vic','Wes','Zed','Zia','Alma','Anya','Beau','Cass','Dawn','Dina','Edie','Esme','Gail','Hope','Inez','Jean','Jill','Kane','Lena','Leon','Lisa','Mara','Neil','Opal','Quin','Rafi','Remy','Rudy','Sian','Tobi','Uma','Vince','Wren','Yara','Zane'];
 // 150 opponents per level: every name is different, and the skill rises with the level (about 25 to 100 a turn)
 function eventOpponents(levelIndex) {
@@ -1161,7 +1164,7 @@ function watchFireworks(on) {
 // Checked every second while the app is open, and again when it comes back to the front
 function checkNewYear() {
   const late = Date.now() - NEW_YEAR;
-  if (late >= 0 && Date.now() < EVENT_END) showFireworksVideo();
+  if (late >= 0 && Date.now() < FIREWORKS_END) showFireworksVideo();
   else if (document.getElementById('nyVideo')) endEvent();
   if (late >= 0 && late < 10 * 60 * 1000 && !earned.newyear2027) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
 }
@@ -1206,6 +1209,8 @@ function applyTheme() {
     }
     document.body.prepend(sky);
   }
+  const words = document.getElementById('nyeText');
+  if (words) words.textContent = newYearHere() ? 'Happy New Year 2027! The event ends in' : "Happy New Year's Eve! Midnight is in";
   for (const id of ['eventClock', 'nyeClock']) { const t = document.getElementById(id); if (t) t.textContent = untilMidnight(); }
 }
 setInterval(applyTheme, 30000);
@@ -1217,7 +1222,7 @@ function renderEvent() {
   const card = $('eventCard');
   card.hidden = false;
   const live = eventToday();
-  const played = [...past, ...(game ? [game] : [])].filter(g => g.event && g.winner !== null && new Date(g.date).toLocaleDateString('en-CA') === EVENT_DAY);
+  const played = [...past, ...(game ? [game] : [])].filter(g => g.event && g.winner !== null && EVENT_DAYS.includes(new Date(g.date).toLocaleDateString('en-CA')));
   const beaten = new Set([...past, ...(game ? [game] : [])].filter(g => g.opponent && g.winner === 0).map(g => g.opponent[0]));
   const me = roster.find(r => r.id === (order.find(id => roster.some(p => p.id === id)) || roster[0]?.id));
   const mine = me && proPoints(game ? [...past, game] : past).get(me.name);
@@ -1228,8 +1233,8 @@ function renderEvent() {
   const modePick = el('select', { id: 'eventMode' }, ...modes.map(m => el('option', { value: m, textContent: MODES[m][0] })));
   const go = o => startEvent(me.id, o, modePick.value);
   card.replaceChildren(
-    el('h2', { textContent: live ? "🎆 New Year's Eve event" : 'Computer opponents' }),
-    el('p', { textContent: live ? 'Play against the event opponents below all day today. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' : 'Play any count-down game against a computer opponent. There are 150 for every level, and the better you get, the stronger they are.' }),
+    el('h2', { textContent: live ? `🎆 ${eventName()} event` : 'Computer opponents' }),
+    el('p', { textContent: live ? 'Play against the event opponents below all day today and all day tomorrow. Games in the event earn double Dart Pro Points, and your points for use are doubled all day too.' : 'Play any count-down game against a computer opponent. There are 150 for every level, and the better you get, the stronger they are.' }),
     ...(live ? [el('p', { className: 'muted' }, 'The event ends in ', el('strong', { id: 'eventClock', textContent: untilMidnight() }), `. Event games played today: ${played.length}, won: ${played.filter(g => g.winner === 0).length}. Beaten: ${beaten.size} of ${opponents.length}.`)] : [el('p', { className: 'muted', textContent: `Beaten: ${beaten.size} of ${opponents.length} at your level.` })]),
     ...(me ? [el('p', { className: 'muted', textContent: `Playing as ${me.name} (level ${levelIndex + 1}: ${LEVELS[levelIndex][1]}). There are ${opponents.length} opponents for your level, easiest first. Pick one:` }),
       el('label', { className: 'muted' }, 'Game', modePick),
@@ -3257,7 +3262,7 @@ function newsHeadlines(clips) {
     ];
   });
   const facts = DART_FACTS.map(f => [Math.random(), f]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(f => f[1]);
-  return [...(eventToday() ? ["NEW YEAR'S EVE SPECIAL: HAPPY NEW YEAR FROM DARTS NEWS"] : []), ...mine, ...clips.map(c => c.caption.toUpperCase()), ...facts];
+  return [...(eventToday() ? [`${eventName().toUpperCase()} SPECIAL: HAPPY NEW YEAR FROM DARTS NEWS`] : []), ...mine, ...clips.map(c => c.caption.toUpperCase()), ...facts];
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
@@ -3322,7 +3327,7 @@ function drawTitleSlide(ctx, w, h, t) {
   ctx.textBaseline = 'middle';
   // the Darts News badge
   ctx.textAlign = 'left';
-  const nye = eventToday(), badge = nye ? "NEW YEAR'S EVE SPECIAL" : 'DARTS NEWS', badgeWidth = (nye ? 470 : 250) * u;
+  const nye = eventToday(), badge = nye ? `${eventName().toUpperCase()} SPECIAL` : 'DARTS NEWS', badgeWidth = (nye ? 470 : 250) * u;
   if (!desk || nye) {   // the studio picture already says Darts News, so only the special needs a badge
     ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, 36 * u, badgeWidth * slide, 54 * u);
     ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(30 * u)}px sans-serif`;
@@ -4907,7 +4912,7 @@ function shopCard(games) {
   return el('div', { className: 'card' },
     el('h2', { textContent: 'Shop' }),
     el('p', { textContent: `❄️ Streak freezes held: ${streak.freezes || 0} of ${MAX_FREEZES}` }),
-    el('p', { textContent: name ? `Points for use: ${allowed.toLocaleString()}${eventToday() ? '  (doubled today for the New Year\'s Eve event)' : ''}` : '' }),
+    el('p', { textContent: name ? `Points for use: ${allowed.toLocaleString()}${eventToday() ? `  (doubled today for the ${eventName()} event)` : ''}` : '' }),
     el('p', { className: 'muted', textContent: `A freeze covers one missed day, so your streak (and your 150 points) is safe. You can hold ${MAX_FREEZES} at once. ${name ? `Points for use is a fifth of the points you have (${balance.toLocaleString()}).` : ''}` }),
     buy,
     el('p', { className: 'muted', textContent: full ? 'You already hold the most you can.' : poor ? `You need ${FREEZE_PRICE.toLocaleString()} points for use, which is ${(FREEZE_PRICE * SPEND_SHARE).toLocaleString()} points. You have ${balance.toLocaleString()}.` : 'Spending lowers your points but not your level.' }));

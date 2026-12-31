@@ -260,11 +260,13 @@
     <button id="statsBtn">Statistics</button>
     <button id="friendsBtn" hidden>Friends overview</button>
     <button id="badgesBtn">Badges</button>
+    <button id="cardsBtn">Cards</button>
     <button id="shareBtn">Share</button>
   </nav>
 
   <section id="stats" hidden></section>
   <section id="badgeTab" hidden></section>
+  <section id="cardTab" hidden></section>
 
 
   <section id="friendStats" hidden></section>
@@ -526,7 +528,7 @@ const picked = new Set();   // names chosen in the bar on the statistics tab; no
 const shown = name => !picked.size || picked.has(name);
 let showModes = false;
 let showShare = false;
-let showBadges = false;
+let showBadges = false, showCards = false;
 let showFriends = false;
 // The phone's owner: a random id that makes their QR code unlike anyone else's, and the starred player
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
@@ -1178,7 +1180,7 @@ const computerTurn = () => !!game && game.winner === null && !!game.players[game
 // The computer throws one dart at a time so you can watch
 function scheduleComputer() {
   clearTimeout(cpuTimer);
-  if (showStats || showBadges || showModes || showShare || showFriends || !computerTurn()) return;
+  if (showStats || showBadges || showCards || showModes || showShare || showFriends || !computerTurn()) return;
   cpuTimer = setTimeout(() => {
     const [number, mult] = throwAt(...target(game.players[game.current].score, game.doubleOut), game.vs.spread);
     throwDart(number, mult);
@@ -1329,12 +1331,11 @@ function awardCard(bought = false) {
 }
 function collectionCard() {
   const live = eventToday();
-  if (!live && !cardsOwned()) return el('div', { hidden: true });
   const games = game ? [...past, game] : past, name = myName();
   const total = name ? proPoints(games).get(name)?.total || 0 : 0;
   const allowed = Math.floor(pointsHeld(name, total) / SPEND_SHARE) * 2 + (streak.bonus || 0);   // doubled while the event is on
   const recent = recentBuys(), waitMs = recent.length >= CARD_BUYS_PER_HOUR ? Math.min(...recent) + HOUR - Date.now() : 0;
-  if (waitMs > 0 && live) setTimeout(() => { if (showBadges) update(); }, waitMs + 500);   // switch the button back on when the hour is up
+  if (waitMs > 0 && live) setTimeout(() => { if (showCards) update(); }, waitMs + 500);   // switch the button back on when the hour is up
   const buy = el('button', { textContent: waitMs > 0 ? `You can buy another card in ${Math.ceil(waitMs / 60000)} min` : `Buy a random card · ${CARD_PRICE} points for use`, disabled: !live || !name || allowed < CARD_PRICE || waitMs > 0,
     onclick: () => {
       if (!eventToday() || allowed < CARD_PRICE || recentBuys().length >= CARD_BUYS_PER_HOUR) return;
@@ -2848,7 +2849,7 @@ function dartTip(points) {
 }
 
 const cameraStatus = text => { $('camStatus').textContent = text; $('fixes').replaceChildren(); };
-const cameraPaused = () => !game || game.winner !== null || showStats || showBadges || showModes || showShare || showFriends || computerTurn() || remoteTurn();
+const cameraPaused = () => !game || game.winner !== null || showStats || showBadges || showCards || showModes || showShare || showFriends || computerTurn() || remoteTurn();
 
 // Looks at the picture a few times a second
 /* ---------- Extra cameras ----------
@@ -3811,6 +3812,7 @@ function showTab(tab) {
   showStats = tab === 'stats';
   showShare = tab === 'share';
   showBadges = tab === 'badges';
+  showCards = tab === 'cards';
   showFriends = tab === 'friends';
   $('friendNews').hidden = true;
   update();
@@ -3820,6 +3822,7 @@ $('playTab').onclick = () => showTab('play');
 $('modesTab').onclick = () => showTab('modes');
 $('shareBtn').onclick = () => showTab('share');
 $('badgesBtn').onclick = () => showTab('badges');
+$('cardsBtn').onclick = () => showTab('cards');
 $('friendsBtn').onclick = () => showTab('friends');
 $('modeStartBtn').onclick = () => startGame();
 
@@ -4528,7 +4531,7 @@ function renderBadgeTab() {
   const completed = Object.keys(earned).filter(k => k.startsWith('daily|')).length;
   const filters = ['all', 'earned', 'locked'].map(f => el('button', { textContent: f[0].toUpperCase() + f.slice(1), onclick: () => { badgeFilter = f; renderBadgeTab(); } }));
   filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'earned', 'locked'][i] === badgeFilter)));
-  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), shopCard(game ? [...past, game] : past), collectionCard(), el('div', { className: 'card' },
+  $('badgeTab').replaceChildren(proCard(game ? [...past, game] : past), shopCard(game ? [...past, game] : past), el('div', { className: 'card' },
     el('h2', { textContent: "Today's challenge" }),
     el('p', { textContent: daily.title + (daily.done ? '  ✓ Done' : '') }),
     el('div', { className: 'bar' }, el('i', { style: `width:${daily.count / daily.target * 100}%` })),
@@ -4761,8 +4764,8 @@ function update() {
   queueMicrotask(showReelBox);
   queueMicrotask(placeLinkBox);   // after the screen has been drawn
   save();
-  const current = showStats ? 'statsBtn' : showBadges ? 'badgesBtn' : showModes ? 'modesTab' : showShare ? 'shareBtn' : showFriends ? 'friendsBtn' : 'playTab';
-  for (const id of ['playTab', 'modesTab', 'statsBtn', 'badgesBtn', 'friendsBtn', 'shareBtn']) {
+  const current = showStats ? 'statsBtn' : showBadges ? 'badgesBtn' : showCards ? 'cardsBtn' : showModes ? 'modesTab' : showShare ? 'shareBtn' : showFriends ? 'friendsBtn' : 'playTab';
+  for (const id of ['playTab', 'modesTab', 'statsBtn', 'badgesBtn', 'cardsBtn', 'friendsBtn', 'shareBtn']) {
     if (id === current) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
   }
@@ -4775,6 +4778,7 @@ function update() {
   $('backBtn').hidden = !full;
   $('stats').hidden = !showStats;
   $('badgeTab').hidden = !showBadges;
+  $('cardTab').hidden = !showCards;
   if (!GUEST && !HELPER) checkBadges();
   $('modes').hidden = !showModes;
   $('share').hidden = !showShare;
@@ -4786,12 +4790,13 @@ function update() {
   $('modeCards').hidden = !!game;
   if (showStats) renderStats();
   else if (showBadges) renderBadgeTab();
+  else if (showCards) $('cardTab').replaceChildren(collectionCard());
   else if (showModes) { if (!game) renderSetup(); }
   else if (showShare) renderShare();
   else if (showFriends) renderFriends();
   else game ? renderGame() : renderSetup();
   if (game) renderSpeak();
-  if (listener && (!game || showStats || showBadges || showModes || showShare || showFriends)) { listener.abort(); listener = null; }
+  if (listener && (!game || showStats || showBadges || showCards || showModes || showShare || showFriends)) { listener.abort(); listener = null; }
   scheduleComputer();
   if (!game) stopCamera();
   keepAwake();

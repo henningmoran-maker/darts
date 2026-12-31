@@ -1228,6 +1228,7 @@ function renderEvent() {
   const mine = me && proPoints(game ? [...past, game] : past).get(me.name);
   const levelIndex = mine ? levelOf(mine.total, mine.average || 0).index : 0;
   const opponents = eventOpponents(levelIndex);
+  const lastOpponent = [...past, ...(game ? [game] : [])].filter(g => g.opponent && g.event && g.winner !== null && g.players[0]?.name === me?.name).map(g => g.opponent).at(-1);
   const pick = el('select', { id: 'eventPick' }, ...opponents.map((o, i) => el('option', { value: i, textContent: `${beaten.has(o[0]) ? '✓ ' : ''}${o[0]} · about ${o[1]} a turn` })));
   const modes = ['501', '301', '701'];
   const modePick = el('select', { id: 'eventMode' }, ...modes.map(m => el('option', { value: m, textContent: MODES[m][0] })));
@@ -1241,7 +1242,8 @@ function renderEvent() {
       pick,
       el('div', { className: 'row' },
         el('button', { className: 'primary', textContent: 'Play this opponent', onclick: () => go(opponents[Number(pick.value)]) }),
-        el('button', { textContent: 'Random', onclick: () => go(opponents[Math.floor(Math.random() * opponents.length)]) }))]
+        el('button', { textContent: 'Random', onclick: () => go(opponents[Math.floor(Math.random() * opponents.length)]) }),
+        ...(lastOpponent ? [el('button', { textContent: `Rematch ${lastOpponent[0]}`, onclick: () => go(lastOpponent) })] : []))]
       : [el('p', { className: 'muted', textContent: 'Add a player first, then come back here.' })]),
     ...(me ? eventExtras(me) : []));
 }
@@ -3319,7 +3321,7 @@ const TITLE_SECONDS = 4;   // the presenter's slide
 const INTRO_SECONDS = 4;   // the Darts News picture comes first
 const OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
 const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
-function drawOutro(ctx, w, h, t, who, sponsor) {
+function drawOutro(ctx, w, h, t, who, sponsor, top) {
   const picture = film.intro?.naturalWidth ? film.intro : null, u = Math.min(w, h) / 720;
   ctx.fillStyle = '#04122e';
   ctx.fillRect(0, 0, w, h);
@@ -3338,9 +3340,10 @@ function drawOutro(ctx, w, h, t, who, sponsor) {
   ctx.fillStyle = '#f2c14e';
   ctx.font = `bold ${30 * u}px sans-serif`;
   ctx.fillText(`Thanks for watching, ${who}`, w / 2, h * 0.52);
+  if (top) { ctx.fillStyle = '#fff'; ctx.font = `${26 * u}px sans-serif`; ctx.fillText(`Top moment: ${top}`, w / 2, h * 0.585); }
   ctx.fillStyle = '#cfe0ff';
   ctx.font = `${24 * u}px sans-serif`;
-  ctx.fillText(sponsor ? `Brought to you by ${sponsor}` : 'Darts News', w / 2, h * 0.62);
+  ctx.fillText(sponsor ? `Brought to you by ${sponsor}` : 'Darts News', w / 2, h * 0.67);
   ctx.restore();
 }
 function drawIntro(ctx, w, h, t) {
@@ -3782,11 +3785,12 @@ async function makeReel() {
   }
   const finalWho = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const outroWho = finalWho.length > 1 ? finalWho.slice(0, -1).join(', ') + ' and ' + finalWho.at(-1) : finalWho[0] || 'everyone';
+  const topClip = [...clips].sort((a, b) => (b.value || 0) - (a.value || 0))[0], topMoment = topClip?.value ? topClip.caption : '';
   const outroStart = performance.now();
   for (;;) {
     const into = performance.now() - outroStart;
     if (into >= OUTRO_SECONDS * 1000) break;
-    drawOutro(ctx, canvas.width, canvas.height, into / (OUTRO_SECONDS * 1000), outroWho, $('sponsorInput').value.trim());
+    drawOutro(ctx, canvas.width, canvas.height, into / (OUTRO_SECONDS * 1000), outroWho, $('sponsorInput').value.trim(), topMoment);
     await new Promise(r => setTimeout(r, 33));
   }
   recorder.stop();

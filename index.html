@@ -3323,9 +3323,9 @@ function newsHeadlines(clips) {
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
-const TITLE_SECONDS = 4;   // the presenter's slide
+let TITLE_SECONDS = 6;   // the presenter's slide: his 5-second clip, then a moment to hold (4 seconds if the clip cannot load)
 const INTRO_SECONDS = 4;   // the Darts News picture comes first
-const OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
+let OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
 const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
 function drawOutro(ctx, w, h, t, who, sponsor, top) {
   const picture = film.intro?.naturalWidth ? film.intro : null, u = Math.min(w, h) / 720;
@@ -3376,6 +3376,11 @@ function drawTitleSlide(ctx, w, h, t) {
     ctx.globalAlpha = 0.2;
     ctx.drawImage(blade7Art(), (w - side) / 2, (h - side) / 2 + side * 0.017, side, side);
     ctx.globalAlpha = 1;
+  }
+  const clip = film.presenter?.readyState >= 2 ? film.presenter : null;
+  if (clip) {   // the presenter's own clip (5 seconds, with his voice), the studio picture stays under it
+    const k = Math.max(w / clip.videoWidth, h / clip.videoHeight), dw = clip.videoWidth * k, dh = clip.videoHeight * k;
+    ctx.drawImage(clip, -(dw - w) * 0.35, (h - dh) / 2, dw, dh);
   }
   const slide = Math.min(1, t * 5), names = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || 'the players';
@@ -3683,6 +3688,19 @@ async function makeReel() {
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
+  // the presenter's clip: his voice goes into the video's sound, and the music ducks under it
+  film.presenter = null;
+  const presenter = document.createElement('video');
+  presenter.src = 'presenter.mp4';
+  presenter.preload = 'auto';
+  presenter.playsInline = true;
+  try {
+    await new Promise((ok, no) => { presenter.onloadeddata = ok; presenter.onerror = no; setTimeout(no, 4000); });
+    if (track) sound.createMediaElementSource(presenter).connect(track);
+    film.presenter = presenter;
+    TITLE_SECONDS = 6;
+  } catch { TITLE_SECONDS = 4; }
+  OPENING = INTRO_SECONDS + TITLE_SECONDS;
   const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
   const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
   const jingle = sound && keys.length ? await loadSong(sound, 'news') : null;   // the Darts News tune over the opening picture
@@ -3693,11 +3711,11 @@ async function makeReel() {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
       if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], cut + 0.3 - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5 });
+      playSong(sound, track, songs[0], cut + 0.3 - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5, duck: { until: jingle ? 5.4 : OPENING - 0.6, level: 0.25 } });
       playSong(sound, track, songs[1], total - cut, { from: cut });
     } else {
       if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], total - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.02 });
+      playSong(sound, track, songs[0], total - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.02, duck: { until: jingle ? 5.4 : OPENING - 0.6, level: 0.25 } });
     }
   }
   const started = performance.now();
@@ -3714,6 +3732,7 @@ async function makeReel() {
     drawIntro(ctx, canvas.width, canvas.height, into / (INTRO_SECONDS * 1000));
     await new Promise(r => setTimeout(r, 33));
   }
+  if (film.presenter) { film.presenter.currentTime = 0; film.presenter.play().catch(() => {}); }
   for (;;) {
     const into = performance.now() - started - INTRO_SECONDS * 1000;
     if (into >= TITLE_SECONDS * 1000) break;
@@ -3768,6 +3787,7 @@ async function makeReel() {
     previous.getContext('2d').drawImage(canvas, 0, 0);
     images.forEach(i => i.close());
   }
+  if (film.presenter) { film.presenter.pause(); film.presenter = null; }
   const finalWho = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const outroWho = finalWho.length > 1 ? finalWho.slice(0, -1).join(', ') + ' and ' + finalWho.at(-1) : finalWho[0] || 'everyone';
   const topClip = [...clips].sort((a, b) => (b.value || 0) - (a.value || 0))[0], topMoment = topClip?.value ? topClip.caption : '';
@@ -3832,12 +3852,13 @@ async function loadSong(context, key = 'a') {
   } catch { return null; }   // a browser that cannot play it just goes without music
 }
 // Plays a song from 'from' seconds on, for 'seconds' seconds, fading in and out
-function playSong(context, out, song, seconds, { loud = 0.4, from = 0, fadeIn = 0.02, fadeOut = 1.2 } = {}) {
+function playSong(context, out, song, seconds, { loud = 0.4, from = 0, fadeIn = 0.02, fadeOut = 1.2, duck = null } = {}) {
   const source = context.createBufferSource(), level = context.createGain(), at = context.currentTime + from;
   source.buffer = song;
   source.loop = true;
   level.gain.setValueAtTime(0.0001, at);
-  level.gain.linearRampToValueAtTime(loud, at + fadeIn);
+  level.gain.linearRampToValueAtTime(duck ? loud * duck.level : loud, at + fadeIn);   // duck: quieter while the presenter speaks
+  if (duck) level.gain.linearRampToValueAtTime(loud, at + Math.max(fadeIn + 0.1, duck.until + 0.8));
   level.gain.setValueAtTime(loud, at + Math.max(fadeIn, seconds - fadeOut));
   level.gain.linearRampToValueAtTime(0.0001, at + seconds);
   source.connect(level).connect(out);

@@ -3291,7 +3291,8 @@ function dartMap() {
 
 const CLIP_SECONDS = 2.5, MOST_CLIPS = 40, FILM_WIDTH = 640, FILM_EVERY = 100;
 // Every good dart and close call is in the video, so its length depends on the game: 4 seconds each for a few, 2.5 for many
-const reelPlan = n => { const each = n <= 4 ? 4 : n <= 8 ? 3 : 2.5; return { each, total: OPENING + n * each + OUTRO_SECONDS }; };
+const BEAT = 60 / 140;   // the first song is 140 beats a minute, so every clip is a whole number of beats long and the cuts land on the beat
+const reelPlan = n => { const each = (n <= 4 ? 10 : n <= 8 ? 8 : 6) * BEAT; return { each, total: OPENING + n * each + OUTRO_SECONDS }; };
 const bb = { stream: null };
 // Headlines for the ticker: this game's own news, then true facts about darts and the board
 const DART_FACTS = [
@@ -3323,7 +3324,7 @@ function newsHeadlines(clips) {
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
-let TITLE_SECONDS = 6;   // the presenter's slide: his 5-second clip, then a moment to hold (4 seconds if the clip cannot load)
+let TITLE_SECONDS = 8;   // the presenter's slide: his 7-second clip, then a moment to hold (4 seconds if the clip cannot load)
 const INTRO_SECONDS = 6;   // the Darts News picture comes first
 let OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
 const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
@@ -3678,8 +3679,16 @@ async function makeReel() {
   canvas.height = first ? first.height : 720;
   const ctx = canvas.getContext('2d');
   const stream = canvas.captureStream(30);
-  const track = sound?.createMediaStreamDestination();
-  if (track) stream.addTrack(track.stream.getAudioTracks()[0]);
+  const recordTo = sound?.createMediaStreamDestination();
+  if (recordTo) stream.addTrack(recordTo.stream.getAudioTracks()[0]);
+  let track = null;   // everything goes through a compressor, so the music sounds fuller and louder without clipping
+  if (recordTo) {
+    track = sound.createGain();
+    const squash = sound.createDynamicsCompressor(), lift = sound.createGain();
+    squash.threshold.value = -22; squash.knee.value = 14; squash.ratio.value = 5; squash.attack.value = 0.004; squash.release.value = 0.18;
+    lift.gain.value = 1.35;
+    track.connect(squash); squash.connect(lift); lift.connect(recordTo);
+  }
   const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1_500_000 }), parts = [];
   recorder.ondataavailable = e => e.data.size && parts.push(e.data);
   const done = new Promise(r => recorder.onstop = r);
@@ -3698,12 +3707,14 @@ async function makeReel() {
     await new Promise((ok, no) => { presenter.onloadeddata = ok; presenter.onerror = no; setTimeout(no, 4000); });
     if (track) sound.createMediaElementSource(presenter).connect(track);
     film.presenter = presenter;
-    TITLE_SECONDS = 6;
+    TITLE_SECONDS = 8;
   } catch { TITLE_SECONDS = 4; }
   OPENING = INTRO_SECONDS + TITLE_SECONDS;
   const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
   const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
   const jingle = sound && keys.length ? await loadSong(sound, 'news') : null;   // the Darts News tune over the opening picture
+  // the first song starts a whole number of beats before the first clip, so every clip begins on a beat
+  const s0 = jingle ? OPENING - Math.floor((TITLE_SECONDS - 0.3) / BEAT) * BEAT : 0;
   recorder.start();
   if (track && songs.length && songs.every(Boolean)) {
     const total = OPENING + each * clips.length + OUTRO_SECONDS;
@@ -3711,11 +3722,11 @@ async function makeReel() {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
       if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], cut + 0.3 - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5, duck: { until: jingle ? 5.4 : OPENING - 0.6, level: 0.25 } });
-      playSong(sound, track, songs[1], total - cut, { from: cut });
+      playSong(sound, track, songs[0], cut + 0.3 - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
+      playSong(sound, track, songs[1], total - cut, { from: cut, loud: 0.5 });
     } else {
       if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], total - (jingle ? INTRO_SECONDS : 0), { from: jingle ? INTRO_SECONDS : 0, fadeIn: jingle ? 0.4 : 0.02, duck: { until: jingle ? 5.4 : OPENING - 0.6, level: 0.25 } });
+      playSong(sound, track, songs[0], total - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.02, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
     }
   }
   const started = performance.now();

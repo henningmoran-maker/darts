@@ -3364,28 +3364,30 @@ function drawIntro(ctx, w, h, t) {
   if (!picture) return;
   ctx.imageSmoothingQuality = 'high';
   if (vid) {   // the news video, zoomed out a little: a soft blurred copy fills the frame behind it, and its edges fade into that
-    const vw = vid.videoWidth, vh = vid.videoHeight, cover = Math.max(w / vw, h / vh), Z = 0.8;
+    const vw = vid.videoWidth, vh = vid.videoHeight, cover = Math.max(w / vw, h / vh), fit = Math.min(w / vw, h / vh);
     ctx.save();
     ctx.filter = 'blur(22px)';
     ctx.drawImage(vid, (w - vw * cover * 1.25) / 2, (h - vh * cover * 1.25) / 2, vw * cover * 1.25, vh * cover * 1.25);
     ctx.restore();
     let layer = film.zoomLayer;
     if (!layer || layer.width !== w || layer.height !== h) { layer = film.zoomLayer = document.createElement('canvas'); layer.width = w; layer.height = h; }
-    const lx = layer.getContext('2d');
+    const lx = layer.getContext('2d'), dw = vw * fit, dh = vh * fit, dx = (w - dw) / 2, dy = (h - dh) / 2;   // the whole picture fits the frame
     lx.globalCompositeOperation = 'source-over';
     lx.clearRect(0, 0, w, h);
-    lx.drawImage(vid, (w - vw * cover * Z) / 2, (h - vh * cover * Z) / 2, vw * cover * Z, vh * cover * Z);
+    lx.drawImage(vid, dx, dy, dw, dh);
     lx.globalCompositeOperation = 'destination-in';
-    const reach = Math.hypot(w, h) / 2, fadeIn = lx.createRadialGradient(w / 2, h / 2, reach * 0.42, w / 2, h / 2, reach * 0.62);
-    fadeIn.addColorStop(0, 'rgba(0,0,0,1)'); fadeIn.addColorStop(1, 'rgba(0,0,0,0)');
-    lx.fillStyle = fadeIn; lx.fillRect(0, 0, w, h);
+    if (dh < h - 2) {   // bars above and below: the picture's top and bottom edges fade into the blurred copy
+      const e = Math.min(0.22, 0.5 * (h - dh) / dh + 0.08), g = lx.createLinearGradient(0, dy, 0, dy + dh);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(e, 'rgba(0,0,0,1)'); g.addColorStop(1 - e, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      lx.fillStyle = g; lx.fillRect(0, 0, w, h);
+    }
     ctx.drawImage(layer, 0, 0);
   } else {
     const grow = 1 + 0.06 * t, k = Math.max(w / picture.naturalWidth, h / picture.naturalHeight) * grow;
     const dw = picture.naturalWidth * k, dh = picture.naturalHeight * k;
     ctx.drawImage(picture, -(dw - w) * 0.3, (h - dh) / 2, dw, dh);   // a slow push in
   }
-  if (vid || picture === film.world) {   // the name of the show slides in over the news graphic
+  if (picture === film.world) {   // the name of the show slides in over the news graphic
     const slide = Math.min(1, Math.max(0, (t - 0.12) * 4)), ease = 1 - (1 - slide) ** 3;
     ctx.save();
     ctx.globalAlpha = ease;
@@ -3753,16 +3755,24 @@ async function makeReel() {
     film.presenter = presenter;
     TITLE_SECONDS = 7;
   } catch { TITLE_SECONDS = 4; }
-  film.introVideo = null;
+  film.introVideo = null; film.introMusic = null;
   const newsVideo = document.createElement('video');
-  newsVideo.src = 'intro-news.mp4';
+  newsVideo.src = 'intro-desk.mp4';
   newsVideo.preload = 'auto';
   newsVideo.playsInline = true;
   try {
     await new Promise((ok, no) => { newsVideo.onloadeddata = ok; newsVideo.onerror = no; setTimeout(no, 5000); });
-    if (track) sound.createMediaElementSource(newsVideo).connect(track);   // the video brings its own music
+    film.introMusic = null;
+    if (track) {   // the animation is silent: the music from the earlier news video plays under it
+      const music = document.createElement('video');
+      music.src = 'intro-music.mp4'; music.preload = 'auto'; music.playsInline = true;
+      await new Promise((ok, no) => { music.onloadeddata = ok; music.onerror = no; setTimeout(no, 5000); });
+      const fader = sound.createGain();
+      sound.createMediaElementSource(music).connect(fader); fader.connect(track);
+      film.introMusic = { music, fader };
+    }
     film.introVideo = newsVideo;
-    INTRO_SECONDS = Math.round(newsVideo.duration) || 12;
+    INTRO_SECONDS = 13;   // the animation is 13 seconds (its file header does not say so reliably)
   } catch { INTRO_SECONDS = 6; }
   OPENING = INTRO_SECONDS + TITLE_SECONDS;
   const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
@@ -3794,6 +3804,11 @@ async function makeReel() {
   const firstPicture = clips[0].pictures.length ? await createImageBitmap(clips[0].pictures[0]) : null;
   const under = () => firstPicture ? ctx.drawImage(firstPicture, 0, 0, canvas.width, canvas.height) : drawVirtual(ctx, canvas.width, canvas.height, clips[0], 0);
   if (film.introVideo) { film.introVideo.currentTime = 0; film.introVideo.play().catch(() => {}); }
+  if (film.introMusic) {
+    const { music, fader } = film.introMusic, now = sound.currentTime;
+    fader.gain.setValueAtTime(1, now); fader.gain.setValueAtTime(1, now + INTRO_SECONDS - 1.2); fader.gain.linearRampToValueAtTime(0, now + INTRO_SECONDS - 0.1);
+    music.currentTime = 0; music.play().catch(() => {});
+  }
   for (;;) {
     const into = performance.now() - started;
     if (into >= INTRO_SECONDS * 1000) break;
@@ -3801,6 +3816,7 @@ async function makeReel() {
     await new Promise(r => setTimeout(r, 33));
   }
   if (film.introVideo) { film.introVideo.pause(); film.introVideo = null; }
+  if (film.introMusic) { film.introMusic.music.pause(); film.introMusic = null; }
   if (film.presenter) { film.presenter.currentTime = 0; film.presenter.play().catch(() => {}); }
   for (;;) {
     const into = performance.now() - started - INTRO_SECONDS * 1000;

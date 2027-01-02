@@ -3295,7 +3295,7 @@ function dartMap() {
 const CLIP_SECONDS = 2.5, MOST_CLIPS = 40, FILM_WIDTH = 640, FILM_EVERY = 100;
 // Every good dart and close call is in the video, so its length depends on the game: 4 seconds each for a few, 2.5 for many
 const BEAT = 60 / 140;   // the first song is 140 beats a minute, so every clip is a whole number of beats long and the cuts land on the beat
-const reelPlan = n => { const each = (n <= 4 ? 10 : n <= 8 ? 8 : 6) * BEAT; return { each, total: OPENING + n * each + OUTRO_SECONDS }; };
+const reelPlan = n => { const each = (n <= 4 ? 10 : n <= 8 ? 8 : 6) * BEAT; return { each, total: OPENING + n * each + statsSeconds() + OUTRO_SECONDS }; };
 const bb = { stream: null };
 // Headlines for the ticker: this game's own news, then true facts about darts and the board
 const DART_FACTS = [
@@ -3330,7 +3330,63 @@ const loadDesk = () => loadPicture('newsdesk.webp');
 let TITLE_SECONDS = 3;   // the presenter's slide: his 6-second clip, then a moment to hold (4 seconds if the clip cannot load)
 let INTRO_SECONDS = 12;   // the Darts News opening comes first (the 12-second news video if it loads, else the still picture)
 let OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
-const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
+const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3, STATS_SECONDS = 6;   // the closing card, the cross-fade from one clip to the next, and the stats slide   // the closing card, and the cross-fade from one clip to the next
+// The stats each player ended with: averages, best turn, and a bar for every turn
+function reelStats() {
+  if (!game || !isX01(game)) return [];
+  const rows = game.players.map((p, i) => {
+    const turns = turnsOf(game, i).filter(Boolean), scored = turns.map(t => t.bust ? 0 : t.scored || 0);
+    return { name: p.name, avg: averageNow(i), scored, best: Math.max(0, ...scored), tons: scored.filter(v => v >= 100).length, max: scored.filter(v => v === 180).length, darts: (game.log || []).filter(d => d.p === i).length };
+  });
+  return rows.some(r => r.scored.length) ? rows.slice(0, 4) : [];
+}
+const statsSeconds = () => { try { return reelStats().length ? STATS_SECONDS : 0; } catch { return 0; } };
+function drawStats(ctx, w, h, t, stats) {
+  const u = Math.min(w, h) / 720, world = film.world?.naturalWidth ? film.world : null;
+  ctx.fillStyle = '#020a1e';
+  ctx.fillRect(0, 0, w, h);
+  if (world) {
+    const k = Math.max(w / world.naturalWidth, h / world.naturalHeight), dw = world.naturalWidth * k, dh = world.naturalHeight * k;
+    ctx.globalAlpha = 0.35; ctx.drawImage(world, -(dw - w) * 0.3, (h - dh) / 2, dw, dh); ctx.globalAlpha = 1;
+  }
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5c242';
+  ctx.font = `italic 900 ${46 * u}px sans-serif`;
+  ctx.fillText('THE STATS', w / 2, 52 * u);
+  const top = 100 * u, gap = 12 * u, rowH = Math.min(150 * u, (h - top - 20 * u - gap * (stats.length - 1)) / stats.length), grow = Math.min(1, t * 2.2);
+  stats.forEach((r, i) => {
+    const y = top + i * (rowH + gap), pad = 22 * u, inner = w - pad * 2;
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(pad, y, inner, rowH);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${28 * u}px sans-serif`;
+    ctx.fillText(String(r.name).slice(0, 10), pad + 14 * u, y + rowH * 0.24);
+    ctx.fillStyle = '#f5c242';
+    ctx.font = `900 ${48 * u}px sans-serif`;
+    ctx.fillText(r.avg || '–', pad + 14 * u, y + rowH * 0.64);
+    ctx.fillStyle = '#9fb7d6';
+    ctx.font = `${16 * u}px sans-serif`;
+    ctx.fillText('average per 3 darts', pad + 14 * u, y + rowH * 0.88);
+    // a bar for each turn (tall is 180)
+    const gx = pad + 250 * u, gw = inner - 250 * u - 150 * u, gh = rowH * 0.72, base = y + rowH * 0.86, n = Math.max(1, r.scored.length), bw = Math.min(26 * u, gw / n - 3 * u);
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(gx, base); ctx.lineTo(gx + gw, base); ctx.stroke();
+    r.scored.slice(-14).forEach((v, j, all) => {
+      const bh = Math.max(2 * u, v / 180 * gh * grow), bx = gx + j * (gw / Math.max(all.length, 1));
+      ctx.fillStyle = v >= 100 ? '#f5c242' : v >= 60 ? '#3fae6a' : '#4a78c2';
+      ctx.fillRect(bx, base - bh, bw, bh);
+    });
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${20 * u}px sans-serif`;
+    const line = (txt, k) => ctx.fillText(txt, pad + inner - 14 * u, y + rowH * (0.2 + k * 0.27));
+    line(`Best ${r.best}`, 0); line(`100+: ${r.tons}`, 1); line(`180s: ${r.max}`, 2);
+  });
+  const fade = Math.max(1 - Math.min(1, t * 10), Math.min(1, (t - 0.92) * 12));
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, w, h); }
+}
 function drawOutro(ctx, w, h, t, who, sponsor, top) {
   const picture = film.intro?.naturalWidth ? film.intro : null, u = Math.min(w, h) / 720;
   ctx.fillStyle = '#04122e';
@@ -3570,7 +3626,7 @@ function keepClip(number, mult, thrown, byHand = false, extra = {}) {
   // a big turn makes its earlier darts worth showing too
   if (turn >= 100) for (const clip of film.clips) if (clip.turn === thrown.id) clip.value = Math.max(clip.value, 200);
   const filmed = !byHand || (film.recent.length && (cam.stream || bb.stream));   // a dart scored by hand with no camera is drawn on a board instead
-  const clip = { id: Date.now() + film.clips.length / 1000, turn: thrown.id, value, treble: number === 20 && mult === 3, pictures: filmed ? film.recent.map(f => f.picture) : [], angles: [], hist: history.length,
+  const clip = { id: Date.now() + film.clips.length / 1000, turn: thrown.id, value, who: thrown.name, scores: game.players.map(p => ({ name: p.name, score: scoreText(p) })), treble: number === 20 && mult === 3, pictures: filmed ? film.recent.map(f => f.picture) : [], angles: [], hist: history.length,
     close: close?.name, sub: close ? (close.mm ? `within ${close.mm} mm of ${close.name}!` : `so close to ${close.name}!`) : '',
     ...(filmed ? {} : { call: number === 0 ? 'MISS' : number === 50 || (number === 25 && mult === 2) ? 'BULLSEYE' : number === 25 ? 'OUTER BULL' : mult === 3 ? 'TREBLE ' + number : mult === 2 ? 'DOUBLE ' + number : String(number), spot: (close && closeSpot(number, mult, close.name)) || virtualSpot(number, mult), before: film.clips.filter(c => c.turn === thrown.id && c.spot).map(c => c.spot) }),
     caption: `${thrown.name}: ${number ? aimName([number, mult]) : 'miss'}${game.winner !== null ? '  GAME SHOT' : turn >= 100 ? `  (${turn})` : close ? `  (${close.mm ? `within ${close.mm} mm of ${close.name}` : `so close to ${close.name}`})` : ''}` };
@@ -3737,10 +3793,11 @@ function drawVirtual(ctx, w, h, clip, t) {
   ctx.scale(side / 720, side / 720);
   ctx.drawImage(blade7Art(), 0, 12);
   for (const earlier of clip.before || []) drawDart(ctx, ...spot(earlier), 1, 1, 0);
-  const [sx, sy] = spot(clip.spot), land = 0.65;
-  if (t < land) {
-    const x = t / land, away = Math.pow(1 - x, 3);   // quick at first, then slowing as it arrives
-    drawDart(ctx, sx + Math.cos(DART_ANGLE) * away * 520, sy + Math.sin(DART_ANGLE) * away * 520, 1 + away * 0.7, Math.min(1, x * 4), 0);
+  const secs = film.each || 4, launch = Math.min(0.3, 0.6 / secs), [sx, sy] = spot(clip.spot), land = launch + 0.22 / secs;   // a real throw: the dart crosses the frame in about a fifth of a second
+  if (t < launch) {   // a moment to see the board and the earlier darts first
+  } else if (t < land) {
+    const x = (t - launch) / (land - launch), away = Math.pow(1 - x, 1.6);
+    drawDart(ctx, sx + Math.cos(DART_ANGLE) * away * 520, sy + Math.sin(DART_ANGLE) * away * 520, 1 + away * 0.7, Math.min(1, x * 6), 0);
   } else {
     const q = (t - land) / (1 - land);
     drawDart(ctx, sx, sy, 1, 1, Math.sin(q * 34) * Math.exp(-q * 9) * 0.06);
@@ -3791,6 +3848,7 @@ async function makeReel() {
   const done = new Promise(r => recorder.onstop = r);
   // a few clips play slower, but never for more than four seconds each
   const each = reelPlan(clips.length).each;
+  film.each = each;
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
@@ -3823,7 +3881,7 @@ async function makeReel() {
   const s0 = OPENING - Math.floor((TITLE_SECONDS - 0.3) / BEAT) * BEAT;   // the first song starts a whole number of beats before the first clip, so every clip begins on a beat
   recorder.start();
   if (track && songs.length && songs.every(Boolean)) {
-    const total = OPENING + each * clips.length + OUTRO_SECONDS;
+    const total = OPENING + each * clips.length + statsSeconds() + OUTRO_SECONDS;
     if (songs.length === 2 && clips.length > 1) {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
@@ -3901,6 +3959,22 @@ async function makeReel() {
       ctx.fillRect(canvas.width - tagWidth - 10, 10, tagWidth, 40);
       ctx.fillStyle = '#fff';
       ctx.fillText(tag, canvas.width - tagWidth + 2, 30);
+      if (clip.scores?.length) {   // a small scoreboard in the right hand corner
+        const rows = clip.scores.slice(0, 4), rowH = 30, pw = 178, ph = rows.length * rowH + 12, px = canvas.width - pw - 10, py = 58;
+        ctx.fillStyle = 'rgba(0,0,0,.65)';
+        ctx.fillRect(px, py, pw, ph);
+        ctx.font = 'bold 19px sans-serif';
+        rows.forEach((r, i) => {
+          const mine = r.name === clip.who, y = py + 6 + i * rowH + rowH / 2;
+          if (mine) { ctx.fillStyle = 'rgba(242,193,78,.22)'; ctx.fillRect(px + 2, y - rowH / 2, pw - 4, rowH); }
+          ctx.fillStyle = mine ? '#f2c14e' : '#fff';
+          ctx.textAlign = 'left';
+          ctx.fillText(String(r.name).slice(0, 9), px + 10, y);
+          ctx.textAlign = 'right';
+          ctx.fillText(String(r.score), px + pw - 10, y);
+        });
+        ctx.textAlign = 'left';
+      }
       ctx.fillStyle = '#f2c14e';
       ctx.fillRect(0, canvas.height - 6, canvas.width * Math.min(1, ((n + into / (each * 1000)) / clips.length)), 6);
       await new Promise(r => setTimeout(r, 33));
@@ -3914,6 +3988,16 @@ async function makeReel() {
   const finalWho = game ? [...new Set(game.players.filter(p => !p.cpu).map(p => p.name))] : [];
   const outroWho = finalWho.length > 1 ? finalWho.slice(0, -1).join(', ') + ' and ' + finalWho.at(-1) : finalWho[0] || 'everyone';
   const topClip = [...clips].sort((a, b) => (b.value || 0) - (a.value || 0))[0], topMoment = topClip?.value ? topClip.caption : '';
+  const stats = reelStats();
+  if (stats.length) {
+    const statsStart = performance.now();
+    for (;;) {
+      const into = performance.now() - statsStart;
+      if (into >= STATS_SECONDS * 1000) break;
+      drawStats(ctx, canvas.width, canvas.height, into / (STATS_SECONDS * 1000), stats);
+      await new Promise(r => setTimeout(r, 33));
+    }
+  }
   const outroStart = performance.now();
   for (;;) {
     const into = performance.now() - outroStart;
@@ -3936,7 +4020,7 @@ async function makeReel() {
   $('reelSave').hidden = false;
   // phones can hand the file to WhatsApp, Messages, AirDrop and so on; elsewhere save it and attach it
   $('reelShare').hidden = !navigator.canShare?.({ files: [reelFile()] });
-  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(OPENING + clips.length * each + OUTRO_SECONDS)} seconds.`;
+  $('reelStatus').textContent = `${clips.length} best ${clips.length === 1 ? 'bit' : 'bits'}, ${Math.round(OPENING + clips.length * each + statsSeconds() + OUTRO_SECONDS)} seconds.`;
   $('reelBtn').disabled = false;
 }
 $('musicPick').value = localStorage.getItem('darts501music') || 'mix';

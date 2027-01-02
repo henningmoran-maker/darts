@@ -3327,7 +3327,7 @@ function newsHeadlines(clips) {
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
-let TITLE_SECONDS = 7;   // the presenter's slide: his 6-second clip, then a moment to hold (4 seconds if the clip cannot load)
+let TITLE_SECONDS = 0;   // the presenter's slide: his 6-second clip, then a moment to hold (4 seconds if the clip cannot load)
 let INTRO_SECONDS = 12;   // the Darts News opening comes first (the 12-second news video if it loads, else the still picture)
 let OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
 const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
@@ -3405,6 +3405,20 @@ function drawIntro(ctx, w, h, t) {
     ctx.fillStyle = '#fff';
     ctx.font = `italic 900 ${92 * u}px sans-serif`;
     ctx.fillText('NEWS', w / 2, h * 0.54 + 54 * u);
+    ctx.restore();
+  }
+  // the countdown, just the numbers: 00:13, 00:12 ... 00:00 (each digit in its own cell so they do not jiggle)
+  {
+    const left = Math.max(0, Math.ceil(INTRO_SECONDS * (1 - t) - 0.001)), text = '00:' + String(left).padStart(2, '0');
+    const size = 66 * u, cell = size * 0.6, colon = size * 0.3, total = cell * 4 + colon;
+    ctx.save();
+    ctx.font = `600 ${size}px "Segoe UI", Roboto, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 14 * u;
+    let x = (w - total) / 2;
+    for (const ch of text) { const cw = ch === ':' ? colon : cell; ctx.fillText(ch, x + cw / 2, h - 64 * u); x += cw; }
     ctx.restore();
   }
   const fade = 1 - Math.min(1, t * 8);
@@ -3743,18 +3757,8 @@ async function makeReel() {
   const icon = new Image();
   icon.src = 'icon-192.png';
   await icon.decode().catch(() => {});
-  // the presenter's clip: his voice goes into the video's sound, and the music ducks under it
-  film.presenter = null;
-  const presenter = document.createElement('video');
-  presenter.src = 'presenter.mp4';
-  presenter.preload = 'auto';
-  presenter.playsInline = true;
-  try {
-    await new Promise((ok, no) => { presenter.onloadeddata = ok; presenter.onerror = no; setTimeout(no, 4000); });
-    if (track) sound.createMediaElementSource(presenter).connect(track);
-    film.presenter = presenter;
-    TITLE_SECONDS = 7;
-  } catch { TITLE_SECONDS = 4; }
+  film.presenter = null;   // no presenter: the best bits follow straight after the opening
+  TITLE_SECONDS = 0;
   film.introVideo = null; film.introMusic = null;
   const newsVideo = document.createElement('video');
   newsVideo.src = 'intro-desk.mp4';

@@ -483,7 +483,7 @@
       </select>
       <label for="sponsorInput">Brought to you by (shown on the title slide)</label>
       <input type="text" id="sponsorInput" maxlength="40" placeholder="Leave empty for none">
-      <p class="muted">Music: “Shine Blitz” by zesona and “Happy Beat” by burabotti, both free to use (CC0), from OpenGameArt. Intro tune: “News Jingle” by copyc4t, CC-BY 3.0 (opengameart.org/content/news-jingle).</p>
+      <p class="muted">Music: “Shine Blitz” by zesona and “Happy Beat” by burabotti, both free to use (CC0), from OpenGameArt. The opening tune was made with Google’s music maker.</p>
       <video id="reel" controls playsinline hidden></video>
       <button id="reelShare" hidden>Send to friends</button>
       <a id="reelSave" hidden>Download to my phone</a>
@@ -3742,11 +3742,11 @@ async function makeReel() {
     if (songs.length === 2 && clips.length > 1) {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
-      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
       playSong(sound, track, songs[0], cut + 0.3 - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
       playSong(sound, track, songs[1], total - cut, { from: cut, loud: 0.5 });
     } else {
-      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.5, fadeOut: 0.6 });
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
       playSong(sound, track, songs[0], total - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.02, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
     }
   }
@@ -3876,7 +3876,7 @@ function effect(context, out, kind, at = 0) {
   (tunes[kind] || []).forEach((pitch, i) => note(context, out, pitch, at + 0.15 + i * 0.11, kind === 'win' && i === 6 ? 0.6 : 0.18));
 }
 // The music is two free songs (CC0, credited under the video), from OpenGameArt. Each starts right on a beat.
-const SONGS = { a: 'music.ogg', b: 'music2.ogg', news: 'jingle.ogg' };
+const SONGS = { a: 'music.ogg', b: 'music2.ogg', news: 'intro-tune.m4a' };   // news: the tune for the opening picture
 const songData = {};
 async function loadSong(context, key = 'a') {
   try {

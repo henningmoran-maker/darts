@@ -3327,7 +3327,7 @@ function newsHeadlines(clips) {
 }
 const loadPicture = async src => { try { const picture = new Image(); picture.src = src; await picture.decode(); return picture; } catch { return null; } };
 const loadDesk = () => loadPicture('newsdesk.webp');
-let TITLE_SECONDS = 8;   // the presenter's slide: his 7-second clip, then a moment to hold (4 seconds if the clip cannot load)
+let TITLE_SECONDS = 7;   // the presenter's slide: his 6-second clip, then a moment to hold (4 seconds if the clip cannot load)
 const INTRO_SECONDS = 6;   // the Darts News picture comes first
 let OPENING = INTRO_SECONDS + TITLE_SECONDS;   // everything before the first clip
 const OUTRO_SECONDS = 3, FADE_SECONDS = 0.3;   // the closing card, and the cross-fade from one clip to the next
@@ -3731,26 +3731,26 @@ async function makeReel() {
     await new Promise((ok, no) => { presenter.onloadeddata = ok; presenter.onerror = no; setTimeout(no, 4000); });
     if (track) sound.createMediaElementSource(presenter).connect(track);
     film.presenter = presenter;
-    TITLE_SECONDS = 8;
+    TITLE_SECONDS = 7;
   } catch { TITLE_SECONDS = 4; }
   OPENING = INTRO_SECONDS + TITLE_SECONDS;
   const pick = $('musicPick').value, keys = pick === 'mix' ? ['a', 'b'] : pick === 'none' ? [] : [pick];
   const songs = sound ? await Promise.all(keys.map(k => loadSong(sound, k))) : [];
   const jingle = sound && keys.length ? await loadSong(sound, 'news') : null;   // the Darts News tune over the opening picture
   // the first song starts a whole number of beats before the first clip, so every clip begins on a beat
-  const s0 = jingle ? OPENING - Math.floor((TITLE_SECONDS - 0.3) / BEAT) * BEAT : 0;
+  const s0 = OPENING;   // nothing plays over the presenter: the songs begin with the first clip, so every clip starts on a beat
   recorder.start();
   if (track && songs.length && songs.every(Boolean)) {
     const total = OPENING + each * clips.length + OUTRO_SECONDS;
     if (songs.length === 2 && clips.length > 1) {
       // the first song carries the title and the first half; the second starts exactly on a clip, on its own first beat
       const cut = OPENING + Math.ceil(clips.length / 2) * each;
-      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], cut + 0.3 - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.6, fadeOut: 0.5, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
+      playSong(sound, track, songs[0], cut + 0.3 - s0, { from: s0, loud: 0.5, fadeIn: 0.1, fadeOut: 0.5 });
       playSong(sound, track, songs[1], total - cut, { from: cut, loud: 0.5 });
     } else {
-      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS + 0.4, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
-      playSong(sound, track, songs[0], total - s0, { from: s0, loud: 0.5, fadeIn: jingle ? 0.4 : 0.02, duck: { until: OPENING - s0 - 0.6, level: 0.25 } });
+      if (jingle) playSong(sound, track, jingle, INTRO_SECONDS, { loud: 0.3, fadeIn: 0.1, fadeOut: 0.6 });
+      playSong(sound, track, songs[0], total - s0, { from: s0, loud: 0.5, fadeIn: 0.1 });
     }
   }
   const started = performance.now();

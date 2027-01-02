@@ -1076,14 +1076,17 @@ function renderVsInfo() {
 
 const computerMode = () => isX01({ mode }) ? mode : '501';
 
-/* ---------- New Year's Eve event: all day on 31 December 2026 ----------
+/* ---------- New Year's Eve event: all day on 31 December and 1 January, every year ----------
    Play against computer players for double Dart Pro Points and double points for use. */
-const EVENT_DAY = '2026-12-31', EVENT_DAYS = [EVENT_DAY, '2027-01-01'];
+// The year that is about to start (or has just started, on 1 January): the rest of the time it is next year, because the event comes back each 31 December
+const EVENT_YEAR = (d => d.getMonth() === 0 && d.getDate() === 1 ? d.getFullYear() : d.getFullYear() + 1)(new Date());
+const EVENT_DAYS = [`${EVENT_YEAR - 1}-12-31`, `${EVENT_YEAR}-01-01`];
 // The event runs from the start of 31 December to midnight at the end of 1 January; the fireworks clip (94 seconds long) plays just after the turn of the year
-const EVENT_END = new Date(2027, 0, 2).getTime();
-const FIREWORKS_END = new Date(2027, 0, 1).getTime() + 95 * 1000;
+const EVENT_END = new Date(EVENT_YEAR, 0, 2).getTime();
+const FIREWORKS_END = new Date(EVENT_YEAR, 0, 1).getTime() + 95 * 1000;
 const eventToday = () => Date.now() < EVENT_END && EVENT_DAYS.includes(new Date().toLocaleDateString('en-CA'));
-const newYearHere = () => Date.now() >= new Date(2027, 0, 1).getTime();
+const newYearHere = () => Date.now() >= new Date(EVENT_YEAR, 0, 1).getTime();
+const GIFT_KEY = 'newyear' + EVENT_YEAR;   // one gift for each year (the 2027 one keeps its old name)
 const eventName = () => newYearHere() ? "New Year" : "New Year's Eve";
 const FIRST_NAMES = ['Mia','Jack','Sofia','Liam','Ava','Noah','Ella','Leo','Zoe','Max','Ruby','Finn','Isla','Ben','Lily','Sam','Evie','Tom','Grace','Joe','Maya','Alex','Nina','Dan','Cara','Ollie','Tess','Ryan','Beth','Luke','Hana','Kai','Rosa','Theo','Faye','Jude','Iris','Ned','Pia','Cal','Amy','Ali','Anna','Adam','Alfie','Archie','Bella','Billy','Blake','Cleo','Chloe','Cody','Daisy','Dylan','Elsie','Emma','Eli','Erin','Ethan','Fred','Freya','Gabe','Gemma','Harry','Holly','Hugo','Ivy','Jade','Jake','Jess','Jon','Josh','Kate','Kira','Kyle','Lara','Lola','Luca','Lucy','Mae','Mark','Matt','Mel','Milo','Molly','Nate','Nell','Nick','Olive','Omar','Owen','Paige','Pete','Poppy','Rhys','Rob','Rory','Rose','Ross','Sara','Seth','Skye','Stan','Tara','Toby','Tia','Troy','Vera','Will','Zack','Abby','Ada','Aiden','Alba','Amir','Andy','Ari','Asha','Axel','Bea','Bo','Brad','Cory','Dale','Dara','Deb','Drew','Ed','Elle','Eve','Flo','Gus','Hal','Ian','Ida','Ira','Jan','Jay','Jem','Joy','Kim','Kit','Lee','Len','Liv','Lou','Mac','Meg','Mo','Nia','Noel','Ola','Pam','Pat','Rae','Ray','Rex','Rio','Roy','Sky','Sol','Tam','Ted','Tim','Una','Val','Vic','Wes','Zed','Zia','Alma','Anya','Beau','Cass','Dawn','Dina','Edie','Esme','Gail','Hope','Inez','Jean','Jill','Kane','Lena','Leon','Lisa','Mara','Neil','Opal','Quin','Rafi','Remy','Rudy','Sian','Tobi','Uma','Vince','Wren','Yara','Zane'];
 // 150 opponents per level: every name is different, and the skill rises with the level (about 25 to 100 a turn)
@@ -1105,11 +1108,11 @@ function startEvent(id, opponent, gameMode = '501') {
 }
 
 const untilMidnight = () => { const ms = new Date().setHours(24, 0, 0, 0) - Date.now(); return `${Math.floor(ms / 3600000)}h ${Math.floor(ms % 3600000 / 60000)}m ${Math.floor(ms % 60000 / 1000)}s`; };
-/* ---------- Midnight: 2027 ---------- */
-const NEW_YEAR = new Date(2027, 0, 1, 0, 0, 0).getTime(), NEW_YEAR_GIFT = 980;
+/* ---------- Midnight: the new year ---------- */
+const NEW_YEAR = new Date(EVENT_YEAR, 0, 1, 0, 0, 0).getTime(), NEW_YEAR_GIFT = 980;
 function newYearCelebration(gift = true) {
   if (document.getElementById('newYear')) return;
-  if (gift && !earned.newyear2027) { earned.newyear2027 = Date.now(); streak.bonus = (streak.bonus || 0) + NEW_YEAR_GIFT; save(); }
+  if (gift && !earned[GIFT_KEY]) { earned[GIFT_KEY] = Date.now(); streak.bonus = (streak.bonus || 0) + NEW_YEAR_GIFT; save(); }
   const colours = ['#ffd25e', '#ff7a8a', '#7fd6ff', '#b6ff9e', '#e0a8ff', '#ffffff'];
   const overlay = el('div', { id: 'newYear', role: 'dialog' },
     ...Array.from({ length: 16 }, (_, i) => {
@@ -1118,8 +1121,8 @@ function newYearCelebration(gift = true) {
       return b;
     }),
     el('div', { className: 'box' },
-      el('h2', { textContent: '🎆 HAPPY NEW YEAR 2027! 🎆' }),
-      el('p', { textContent: 'It is 2027! Thank you for playing darts with us this year.' }),
+      el('h2', { textContent: `🎆 HAPPY NEW YEAR ${EVENT_YEAR}! 🎆` }),
+      el('p', { textContent: `It is ${EVENT_YEAR}! Thank you for playing darts with us this year.` }),
       el('p', { textContent: gift ? `You were here at midnight, so you get ${NEW_YEAR_GIFT} points for use. Spend them in the Shop on the Badges tab. They do not change your level.` : '' }),
       el('button', { className: 'primary', textContent: 'Happy New Year!', onclick: () => document.getElementById('newYear')?.remove() }),
       el('button', { textContent: '🎆 Watch the whole fireworks', style: 'margin-top:8px;width:100%', onclick: () => watchFireworks(true) })));
@@ -1168,7 +1171,7 @@ function checkNewYear() {
   const late = Date.now() - NEW_YEAR;
   if (late >= 0 && Date.now() < FIREWORKS_END) showFireworksVideo();
   else if (document.getElementById('nyVideo')) endEvent();
-  if (late >= 0 && late < 10 * 60 * 1000 && !earned.newyear2027) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
+  if (late >= 0 && late < 10 * 60 * 1000 && !earned[GIFT_KEY]) { newYearCelebration(); if (!GUEST && !HELPER) update(); }
 }
 setInterval(checkNewYear, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewYear(); });
@@ -1212,7 +1215,7 @@ function applyTheme() {
     document.body.prepend(sky);
   }
   const words = document.getElementById('nyeText');
-  if (words) words.textContent = newYearHere() ? 'Happy New Year 2027! The event ends in' : "Happy New Year's Eve! Midnight is in";
+  if (words) words.textContent = newYearHere() ? `Happy New Year ${EVENT_YEAR}! The event ends in` : "Happy New Year's Eve! Midnight is in";
   for (const id of ['eventClock', 'nyeClock']) { const t = document.getElementById(id); if (t) t.textContent = untilMidnight(); }
 }
 setInterval(applyTheme, 30000);
@@ -1250,7 +1253,7 @@ function renderEvent() {
     ...(me ? eventExtras(me) : []));
 }
 
-/* ---------- Event extras: a 2027 resolution, the event table and event badges ---------- */
+/* ---------- Event extras: a New Year resolution, the event table and event badges ---------- */
 const RESOLUTIONS = {
   wins: ['Win 10 games', 10, t => t.wins],
   tons: ['Score 100 or more 25 times', 25, t => t.tons],
@@ -1268,7 +1271,7 @@ function eventExtras(me) {
   const progress = goal ? Math.min(goal[1], goal[2](totals(mineIn(everything.filter(g => (g.date || 0) >= saved.from && g.winner !== null && !['data', 'autotest'].includes(modeOf(g))))))) : 0;
   const pick = el('select', {}, ...Object.entries(RESOLUTIONS).map(([k, r]) => el('option', { value: k, textContent: r[0] })));
   const chips = [
-    ['🎆 Rang in 2027', !!earned.newyear2027],
+    [`🎆 Rang in ${EVENT_YEAR}`, !!earned[GIFT_KEY]],
     ['🎯 Event player', eventGames.length >= 1],
     ['🏆 Event champion (10 opponents beaten)', rivals.size >= 10],
     ['⭐ Won the 15-computer special', won.some(([g]) => g.event?.field)]
@@ -1278,7 +1281,7 @@ function eventExtras(me) {
     setTimeout(() => { popUp('Resolution kept! 🎉', goal[0]); celebrate(); }, 300);
   }
   const dayNumber = Math.floor(new Date().setHours(12, 0, 0, 0) / 86400000), fact = DART_FACTS[dayNumber % DART_FACTS.length];
-  const summary = `${me.name} at the Darts New Year event: ${eventGames.length} games, ${won.length} won, ${rivals.size} opponents beaten${hardest ? `, hardest beaten ${hardest[0]}` : ''}.${goal ? ` My 2027 resolution: ${goal[0]} (${progress}/${goal[1]}).` : ''} https://henningmoran-maker.github.io/darts/`;
+  const summary = `${me.name} at the Darts New Year event: ${eventGames.length} games, ${won.length} won, ${rivals.size} opponents beaten${hardest ? `, hardest beaten ${hardest[0]}` : ''}.${goal ? ` My ${EVENT_YEAR} resolution: ${goal[0]} (${progress}/${goal[1]}).` : ''} https://henningmoran-maker.github.io/darts/`;
   return [
     el('h3', { textContent: 'Dart fact of the day' }),
     el('p', { className: 'muted', textContent: fact.charAt(0) + fact.slice(1).toLowerCase() }),
@@ -1288,7 +1291,7 @@ function eventExtras(me) {
       : 'No event games finished yet. Play one to get on the table.' }),
     el('button', { textContent: 'Copy my results to share', onclick: () => { navigator.clipboard?.writeText(summary).then(() => popUp('Copied', 'Paste it to a friend'), () => {}); } }),
     el('div', { className: 'badges' }, ...chips.map(([text, got]) => el('span', { className: got ? 'got' : '', textContent: text }))),
-    el('h3', { textContent: 'My 2027 resolution' }),
+    el('h3', { textContent: `My ${EVENT_YEAR} resolution` }),
     goal
       ? el('div', {},
           el('p', { textContent: `${goal[0]}: ${progress} of ${goal[1]}${progress >= goal[1] ? ' 🎉 Done! Happy New Year!' : ''}` }),
